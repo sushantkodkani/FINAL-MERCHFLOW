@@ -1,0 +1,74 @@
+<div class="page-heading order-detail-heading">
+  <div><div class="eyebrow">WORKSPACE  /  ORDERS  /  {{ order?.orderNumber || 'DETAILS' }}</div><h1>Order details</h1><p>Review customer information, ordered items, and fulfilment status.</p></div>
+  <a routerLink="/orders" class="back-link"><i class="bi bi-arrow-left"></i> Back to orders</a>
+</div>
+<div class="alert alert-danger" *ngIf="error">{{ error }}</div>
+<div class="alert alert-success" *ngIf="notice">{{ notice }}</div>
+<div class="loading-panel" *ngIf="loading"><span class="spinner-border spinner-border-sm text-primary"></span> Loading order…</div>
+<ng-container *ngIf="!loading && order">
+  <section class="order-banner">
+    <div><span class="order-tag">SALES ORDER</span><h2><code>{{ order.orderNumber }}</code></h2><p>Placed {{ order.orderDate | date:'MMMM d, y · h:mm a' }}</p></div>
+    <div class="banner-status"><app-status-badge [status]="order.orderStatus"></app-status-badge><div class="status-control" *ngIf="availableTransitions().length"><button *ngFor="let status of availableTransitions()" type="button" class="btn" [ngClass]="status === 'CANCELLED' ? 'btn-outline-danger' : 'btn-primary'" [disabled]="saving" (click)="requestStatusChange(status)">{{ status === 'FULFILLED' ? 'Fulfill' : statusLabel(status) }}</button></div></div>
+  </section>
+  <div class="details-layout">
+    <section class="details-panel order-items-panel">
+      <div class="section-head"><div><h3>Customer &amp; order items</h3><p>{{ items.length }} line items · {{ itemCount }} units</p></div><i class="bi bi-box-seam"></i></div>
+      <div class="customer-address-grid">
+        <div class="customer-contact-block">
+          <div class="customer-name"><span class="customer-avatar">{{ customerName().slice(0, 1).toUpperCase() }}</span><div><strong>{{ customerName() }}</strong><small><code>{{ customer?.customerCode || order.customer?.customerCode || 'CUST-' + order.customerId }}</code></small></div></div>
+          <div class="customer-contact-lines"><span><i class="bi bi-envelope"></i>{{ customer?.email || 'Email not available' }}</span><span><i class="bi bi-telephone"></i>{{ customer?.phone || 'Phone not available' }}</span></div>
+        </div>
+        <div class="customer-address-block"><small>BILLING ADDRESS</small><p>{{ customer?.billingAddress || 'Address not available' }}</p></div>
+        <div class="customer-address-block"><small>SHIPPING ADDRESS</small><p>{{ customer?.shippingAddress || 'Address not available' }}</p></div>
+      </div>
+      <div class="section-head items-section-heading"><div><h3>Itemized breakdown</h3><p>Products and quantities on this order</p></div><span class="order-items-count">{{ items.length }} items</span></div>
+      <div class="table-responsive"><table class="table detail-table align-middle mb-0"><thead><tr><th>PRODUCT</th><th>UNIT PRICE</th><th>QUANTITY</th><th class="text-end">LINE TOTAL</th></tr></thead><tbody>
+        <tr *ngFor="let item of items"><td><div class="order-product-cell"><app-product-image [src]="item.imageUrl" [alt]="productName(item)" [size]="44" [sku]="item.sku" [productName]="productName(item)"></app-product-image><span><strong>{{ productName(item) }}</strong><small><code>{{ item.sku || 'Product #' + item.productId }}</code></small></span></div></td><td class="money-cell">{{ item.unitPrice | currency:'INR':'symbol':'1.2-2' }}</td><td><span class="quantity-badge">{{ item.quantity }}</span></td><td class="text-end line-total-cell">{{ item.lineTotal | currency:'INR':'symbol':'1.2-2' }}</td></tr>
+        <tr *ngIf="!items.length"><td colspan="4" class="empty-state">No order items were returned by the backend.</td></tr>
+      </tbody></table></div>
+      <div class="totals"><div><span>Subtotal</span><strong>{{ order.subtotal | currency:'INR':'symbol':'1.2-2' }}</strong></div><div><span>Tax amount</span><strong>{{ order.taxAmount | currency:'INR':'symbol':'1.2-2' }}</strong></div><div class="grand-total"><span>Grand total</span><strong>{{ order.grandTotal | currency:'INR':'symbol':'1.2-2' }}</strong></div></div>
+    </section>
+    <aside class="details-panel timeline-panel">
+      <div class="section-head"><div><h3>Status history</h3><p>Order fulfilment milestones</p></div><i class="bi bi-clock-history"></i></div>
+      <div class="timeline-audit-note"><i class="bi bi-info-circle"></i><span>The API stores the current status, not individual status-change timestamps. The timeline shows the recorded order date and current workflow state.</span></div>
+      <ol class="order-timeline">
+        <li class="timeline-step complete" [class.current]="isCurrentMilestone('PENDING')">
+          <span class="timeline-node"><i class="bi bi-check-lg"></i></span>
+          <div><strong>Order created</strong><app-status-badge status="PENDING"></app-status-badge><small>{{ order.orderDate | date:'MMM d, y · h:mm a' }}</small><p>{{ items.length }} line items · {{ order.grandTotal | currency:'INR':'symbol':'1.2-2' }} recorded</p></div>
+        </li>
+        <li class="timeline-step" [class.complete]="hasReached('CONFIRMED')" [class.current]="isCurrentMilestone('CONFIRMED')">
+          <span class="timeline-node"><i class="bi" [ngClass]="hasReached('CONFIRMED') ? 'bi-check-lg' : 'bi-box-seam'"></i></span>
+          <div><strong>Order confirmed</strong><app-status-badge status="CONFIRMED"></app-status-badge><small *ngIf="hasReached('CONFIRMED')">Inventory reserved</small><p>Stock is deducted when an order is confirmed.</p></div>
+        </li>
+        <li class="timeline-step" *ngIf="order.orderStatus !== 'CANCELLED'" [class.complete]="hasReached('FULFILLED')" [class.current]="isCurrentMilestone('FULFILLED')">
+          <span class="timeline-node"><i class="bi" [ngClass]="hasReached('FULFILLED') ? 'bi-check-lg' : 'bi-truck'"></i></span>
+          <div><strong>Order fulfilled</strong><app-status-badge status="FULFILLED"></app-status-badge><small *ngIf="isCurrentMilestone('FULFILLED')">Current recorded status</small><p>Order ready for customer handoff.</p></div>
+        </li>
+        <li class="timeline-step cancelled-step" *ngIf="order.orderStatus === 'CANCELLED'" [class.current]="isCurrentMilestone('CANCELLED')">
+          <span class="timeline-node"><i class="bi bi-x-lg"></i></span>
+          <div><strong>Order cancelled</strong><app-status-badge status="CANCELLED"></app-status-badge><small>Current recorded status</small><p>Stock is restored when a previously confirmed order is cancelled.</p></div>
+        </li>
+      </ol>
+      <div class="timeline-actions">
+        <button *ngIf="availableTransitions().includes('CONFIRMED')" type="button" class="btn btn-primary" [disabled]="saving" (click)="requestStatusChange('CONFIRMED')"><i class="bi bi-check2-circle"></i> Confirm Order</button>
+        <button *ngIf="availableTransitions().includes('FULFILLED')" type="button" class="btn btn-primary" [disabled]="saving" (click)="requestStatusChange('FULFILLED')"><i class="bi bi-box-seam"></i> Mark Fulfilled</button>
+        <button *ngIf="availableTransitions().includes('CANCELLED')" type="button" class="btn btn-outline-danger" [disabled]="saving" (click)="requestStatusChange('CANCELLED')"><i class="bi bi-x-circle"></i> Cancel Order</button>
+        <button type="button" class="btn btn-outline-secondary print-invoice-button" (click)="printInvoice()"><i class="bi bi-printer"></i> Print Invoice</button>
+      </div>
+    </aside>
+  </div>
+</ng-container>
+
+<app-confirmation-dialog
+  [open]="!!pendingStatusChange"
+  eyebrow="ORDER FULFILMENT"
+  title="Confirm status change"
+  [message]="pendingStatusChange ? 'Update ' + order?.orderNumber + ' to ' + statusLabel(pendingStatusChange) + '?' : ''"
+  [details]="statusChangeDetails"
+  confirmLabel="Confirm change"
+  cancelLabel="Keep current status"
+  [busy]="saving"
+  [destructive]="pendingStatusChange === 'CANCELLED'"
+  (confirmed)="updateStatus()"
+  (cancelled)="cancelStatusChange()">
+</app-confirmation-dialog>

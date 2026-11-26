@@ -1,0 +1,73 @@
+<div class="dashboard-title-row">
+  <div><div class="eyebrow">STORE PERFORMANCE</div><h1>Good {{ greeting }}, team</h1><p>Here’s the latest view of your retail operations.</p></div>
+  <div class="dashboard-title-actions"><a routerLink="/orders/new" class="btn btn-primary action-button"><i class="bi bi-plus-lg"></i> Create order</a><a routerLink="/products" [queryParams]="{ create: 1 }" class="btn btn-outline-secondary action-button"><i class="bi bi-box-seam"></i> Add product</a></div>
+</div>
+<div class="alert alert-danger" *ngIf="error">{{ error }}</div>
+<div class="loading-panel" *ngIf="loading"><span class="spinner-border spinner-border-sm text-primary"></span> Loading live store data…</div>
+<ng-container *ngIf="!loading && !error">
+  <section class="hero-analytics">
+    <article class="analytics-card sales-summary-card">
+      <div class="card-eyebrow"><span class="eyebrow-icon"><i class="bi bi-graph-up-arrow"></i></span><span>SALES SUMMARY</span><span class="period-label">ALL RECORDED ORDERS</span></div>
+      <div class="sales-total">{{ totalSales | currency:'INR':'symbol':'1.2-2' }}</div>
+      <div class="sales-trend" [ngClass]="'trend-' + monthlyTrend.direction"><i class="bi" [ngClass]="monthlyTrend.direction === 'up' ? 'bi-arrow-up-right' : monthlyTrend.direction === 'down' ? 'bi-arrow-down-right' : 'bi-dash'"></i>{{ monthlyTrend.value }}% <span>vs prior month · live order data</span></div>
+      <div class="sales-summary-breakdown"><div><span class="legend-dot plum-dot"></span><span>Subtotal</span><strong>{{ totalSubtotal | currency:'INR':'symbol':'1.2-2' }}</strong></div><div><span class="legend-dot gold-dot"></span><span>Tax collected</span><strong>{{ totalTax | currency:'INR':'symbol':'1.2-2' }}</strong></div></div>
+      <div class="sales-summary-footer"><span><i class="legend-dot plum-dot"></i> Confirmed / fulfilled {{ count('CONFIRMED') + count('FULFILLED') }}</span><span><i class="legend-dot coral-dot"></i> Pending {{ count('PENDING') }}</span></div>
+    </article>
+    <article class="analytics-card monthly-sales-card">
+      <div class="analytics-card-heading"><div><h2>Monthly sales &amp; order activity</h2><p>Recorded totals by order date</p></div><select [(ngModel)]="salesPeriod" aria-label="Sales chart period"><option value="6m">Last 6 months</option><option value="12m">Last 12 months</option></select></div>
+      <div class="monthly-chart" role="img" aria-label="Monthly sales chart">
+        <div class="chart-grid-lines"><span></span><span></span><span></span><span></span></div>
+        <div class="chart-bars"><div class="chart-column" *ngFor="let month of months"><span class="chart-bar-value">{{ month.sales | currency:'INR':'symbol':'1.0-0' }}</span><div class="bar-track"><span class="monthly-bar" [class.current-month-bar]="month === months[months.length - 1]" [style.height.%]="salesBarHeight(month.sales)"></span></div><small>{{ month.label }}</small></div></div>
+      </div>
+      <div class="chart-legend"><span><i class="legend-dot plum-dot"></i>Sales</span><span><i class="legend-dot coral-dot"></i>Recent period</span></div>
+    </article>
+  </section>
+
+  <section class="middle-analytics">
+    <article class="analytics-card fulfillment-card">
+      <div class="analytics-card-heading"><div><h2>Fulfilled orders &amp; checkouts</h2><p>Orders completed in the selected periods</p></div><a routerLink="/orders" [queryParams]="{ status: 'FULFILLED' }">View orders <i class="bi bi-arrow-up-right"></i></a></div>
+      <div class="fulfillment-content"><div><strong class="analytics-number">{{ count('FULFILLED') }}</strong><span class="analytics-caption">Fulfilled orders</span><span class="metric-note"><i class="bi bi-check-circle"></i> From live order records</span></div><div class="fulfillment-chart"><div class="fulfilled-bar-column" *ngFor="let month of months"><span class="fulfilled-bar-track"><i [class.fulfilled-peak]="month.fulfilled === monthlyFulfilledMax && month.fulfilled > 0" [style.height.%]="fulfilledBarHeight(month.fulfilled)"></i></span><small>{{ month.label }}</small></div></div></div>
+    </article>
+    <article class="analytics-card retention-card">
+      <div class="analytics-card-heading"><div><h2>Customer &amp; order retention</h2><p>Customers with at least one recorded order</p></div><a routerLink="/customers">Directory <i class="bi bi-arrow-up-right"></i></a></div>
+      <div class="retention-content"><div><strong class="analytics-number">{{ customerRetentionRate }}%</strong><span class="analytics-caption">{{ orders.length }} orders · {{ customers.length }} customers</span></div><div class="retention-chart"><div class="retention-tooltip">{{ latestMonthOrders }} orders</div><svg viewBox="0 0 300 100" role="img" aria-label="Monthly order counts"><defs><linearGradient id="retentionFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4c1d95" stop-opacity=".16"></stop><stop offset="1" stop-color="#4c1d95" stop-opacity="0"></stop></linearGradient></defs><path [attr.d]="orderSplinePath + ' L 292 100 L 8 100 Z'" fill="url(#retentionFill)"></path><path [attr.d]="orderSplinePath" fill="none" stroke="#4c1d95" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path><circle *ngFor="let month of months; let index = index" [attr.cx]="retentionX(index)" [attr.cy]="retentionY(month.orders)" r="3" fill="#fff" stroke="#4c1d95" stroke-width="2"></circle></svg><div class="retention-months"><span *ngFor="let month of months">{{ month.label }}</span></div></div></div>
+    </article>
+  </section>
+
+  <section class="catalogue-operations-card">
+    <div class="catalogue-section-heading"><div><h2>Top products &amp; recent orders</h2><p>Inventory leaders and current order activity</p></div><div class="catalogue-heading-actions"><div class="dashboard-tabs" role="tablist"><button type="button" role="tab" [attr.aria-selected]="activeTab === 'products'" [class.active]="activeTab === 'products'" (click)="activeTab = 'products'">Products</button><button type="button" role="tab" [attr.aria-selected]="activeTab === 'orders'" [class.active]="activeTab === 'orders'" (click)="activeTab = 'orders'">Recent orders</button></div><button class="catalogue-add-button" type="button" aria-label="Quick create" (click)="quickCreateOpen = !quickCreateOpen"><i class="bi bi-plus-lg"></i></button><div class="catalogue-quick-menu" *ngIf="quickCreateOpen"><a routerLink="/products" [queryParams]="{ create: 1 }" (click)="quickCreateOpen = false">Add product</a><a routerLink="/orders/new" (click)="quickCreateOpen = false">Create order</a></div></div></div>
+    <div class="catalogue-row-list" *ngIf="activeTab === 'products'">
+      <div class="catalogue-product-row" *ngFor="let product of topProducts">
+        <input type="checkbox" [checked]="selectedProductIds.has(product.productId)" (change)="toggleProductSelection(product.productId)" [attr.aria-label]="'Select ' + product.productName">
+        <app-product-image [src]="product.imageUrl" [alt]="product.productName" [size]="44" [sku]="product.sku" [productName]="product.productName" [categoryName]="productCategory(product)"></app-product-image>
+        <div class="row-product-name"><strong>{{ product.productName }}</strong><code>{{ product.sku }}</code></div>
+        <div class="row-product-category"><small>CATEGORY</small><span>{{ productCategory(product) }}</span></div>
+        <div class="row-product-stock"><small>STOCK</small><span><i class="stock-dot" [ngClass]="stockClass(product)"></i>{{ product.stockQuantity }} available</span></div>
+        <strong class="row-product-price">{{ product.unitPrice | currency:'INR':'symbol':'1.2-2' }}</strong>
+        <div class="row-product-actions"><a class="details-pill" [routerLink]="['/products']" [queryParams]="{ search: product.sku }">Details</a><a class="edit-product-link" [routerLink]="['/products']" [queryParams]="{ edit: product.productId }" aria-label="Edit product"><i class="bi bi-pencil"></i></a></div>
+      </div>
+      <div class="catalogue-empty" *ngIf="!topProducts.length">No products returned by the product API yet. <a routerLink="/products">Open catalogue</a></div>
+    </div>
+    <div class="recent-order-list" *ngIf="activeTab === 'orders'">
+      <div class="recent-order-row" *ngFor="let order of orders.slice(0, 6); trackBy: trackOrder">
+        <code>{{ order.orderNumber }}</code><span>{{ customerName(order) }}</span><span>{{ order.orderDate | date:'MMM d, y' }}</span><strong>{{ order.grandTotal | currency:'INR':'symbol':'1.2-2' }}</strong><app-status-badge [status]="order.orderStatus"></app-status-badge><a class="details-pill" [routerLink]="['/orders', order.orderId]">Details</a>
+      </div>
+      <div class="catalogue-empty" *ngIf="!orders.length">No orders have been recorded yet.</div>
+    </div>
+    <div class="catalogue-footer"><span><i class="bi bi-check-circle"></i> Live data from Merchflow API</span><a routerLink="/products" *ngIf="activeTab === 'products'">Full product catalogue <i class="bi bi-arrow-right"></i></a><a routerLink="/orders" *ngIf="activeTab === 'orders'">All orders <i class="bi bi-arrow-right"></i></a></div>
+  </section>
+</ng-container>
+
+<app-confirmation-dialog
+  [open]="!!pendingStatusChange"
+  eyebrow="ORDER FULFILMENT"
+  title="Confirm status change"
+  [message]="pendingStatusChange ? 'Update ' + pendingStatusChange.order.orderNumber + ' from ' + statusLabel(pendingStatusChange.order.orderStatus) + ' to ' + statusLabel(pendingStatusChange.status) + '?' : ''"
+  [details]="statusChangeDetails"
+  confirmLabel="Confirm change"
+  cancelLabel="Keep current status"
+  [busy]="savingStatus"
+  [destructive]="pendingStatusChange?.status === 'CANCELLED'"
+  (confirmed)="confirmStatusChange()"
+  (cancelled)="cancelStatusChange()">
+</app-confirmation-dialog>

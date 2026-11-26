@@ -1,0 +1,64 @@
+<div class="page-heading"><div><div class="eyebrow">ORDER MANAGEMENT</div><h1>Create order</h1><p>Build an order for an existing customer.</p></div><a routerLink="/orders" class="back-link"><i class="bi bi-arrow-left"></i> Back to orders</a></div>
+<div class="alert alert-danger" *ngIf="error">{{ error }}</div>
+<div class="loading-panel" *ngIf="loading"><span class="spinner-border spinner-border-sm text-primary"></span> Loading customers and products…</div>
+<ng-container *ngIf="!loading">
+  <form [formGroup]="form" (ngSubmit)="submitOrder()" class="create-layout">
+    <div class="order-main">
+      <section class="form-panel">
+        <div class="section-title"><span class="step-number">01</span><div><h2>Customer</h2><p>Select who this order is for.</p></div></div>
+        <label class="field-label" for="customerId">Customer <b>*</b></label>
+        <select id="customerId" class="form-select" formControlName="customerId">
+          <option [ngValue]="null">Select a customer</option>
+          <option *ngFor="let customer of customers" [ngValue]="customer.customerId">{{ customer.fullName }} · {{ customer.customerCode }}</option>
+        </select>
+        <small class="validation-message" *ngIf="form.controls.customerId.touched && form.controls.customerId.invalid">Please select a customer.</small>
+        <div class="empty-note" *ngIf="dataLoaded && !customers.length">No customers are in the database yet. Create a customer from Customer management first.</div>
+      </section>
+      <section class="form-panel">
+        <div class="section-title"><span class="step-number">02</span><div><h2>Products</h2><p>Add one or more catalogue items.</p></div></div>
+        <div class="product-picker">
+          <div class="pick-field product-picker-field">
+            <label class="field-label" id="productIdLabel">Product</label>
+            <button type="button" class="product-picker-trigger" aria-labelledby="productIdLabel" [attr.aria-label]="selectedProduct ? 'Selected product ' + selectedProduct.productName + ', choose another' : 'Choose product'" [attr.aria-expanded]="productPickerOpen" (click)="productPickerOpen = !productPickerOpen">
+              <ng-container *ngIf="selectedProduct as product; else chooseProduct">
+                <app-product-image [src]="product.imageUrl" [alt]="product.productName" [size]="32" [sku]="product.sku" [productName]="product.productName" [categoryName]="product.categoryName"></app-product-image>
+                <span class="picker-selected"><strong>{{ product.productName }}</strong><code>{{ product.sku }}</code></span>
+                <span class="picker-trigger-stock">{{ remainingStock(product.productId) }} available</span>
+              </ng-container>
+              <ng-template #chooseProduct><span>Choose product</span></ng-template><i class="bi bi-chevron-down"></i>
+            </button>
+            <div class="product-picker-menu" *ngIf="productPickerOpen">
+              <button type="button" class="product-picker-option" *ngFor="let product of products" [disabled]="isProductUnavailable(product)" (click)="selectProduct(product)">
+                <app-product-image [src]="product.imageUrl" [alt]="product.productName" [size]="32" [sku]="product.sku" [productName]="product.productName" [categoryName]="product.categoryName"></app-product-image>
+                <span class="picker-option-name"><strong>{{ product.productName }}</strong><code>{{ product.sku }}</code></span>
+                <span class="picker-option-meta"><strong>{{ product.unitPrice | currency:'INR':'symbol':'1.2-2' }}</strong><small>{{ remainingStock(product.productId) }} in stock</small></span>
+              </button>
+              <p *ngIf="!products.length" class="picker-empty">No active products available.</p>
+            </div>
+          </div>
+          <div class="quantity-field"><label class="field-label" for="quantity">Quantity</label><input id="quantity" class="form-control" type="number" min="1" [max]="selectedProductRemainingStock" step="1" formControlName="quantity"><small class="stock-hint" *ngIf="selectedProduct">Up to {{ selectedProductRemainingStock }} available</small></div>
+          <button type="button" class="btn btn-outline-primary add-product" (click)="addProduct()"><i class="bi bi-plus-lg"></i> Add</button>
+        </div>
+        <small class="validation-message" *ngIf="form.controls.quantity.touched && form.controls.quantity.hasError('min')">Quantity must be at least one.</small>
+        <small class="validation-message" *ngIf="form.controls.quantity.touched && form.controls.quantity.hasError('max')">Quantity cannot exceed available stock.</small>
+        <div class="empty-note" *ngIf="dataLoaded && !products.length">No active products are in the database.</div>
+        <div class="table-responsive line-table">
+          <table class="table align-middle mb-0"><thead><tr><th>PRODUCT</th><th>UNIT PRICE</th><th>QTY</th><th>LINE TOTAL</th><th></th></tr></thead>
+            <tbody><tr *ngFor="let line of lines"><td><div class="order-product-cell"><app-product-image [src]="line.product.imageUrl" [alt]="line.product.productName" [size]="32" [sku]="line.product.sku" [productName]="line.product.productName" [categoryName]="line.product.categoryName"></app-product-image><span><strong>{{ line.product.productName }}</strong><small>{{ line.product.sku }} · {{ line.product.stockQuantity }} in stock</small></span></div></td><td>{{ line.product.unitPrice | currency:'INR':'symbol':'1.2-2' }}</td><td><input class="form-control line-quantity" type="number" min="1" [max]="line.product.stockQuantity" step="1" [ngModel]="line.quantity" [ngModelOptions]="{ standalone: true }" aria-label="Order quantity" (ngModelChange)="updateLineQuantity(line, $event)"></td><td class="line-total">{{ line.product.unitPrice * line.quantity | currency:'INR':'symbol':'1.2-2' }}</td><td><button type="button" class="remove-line" aria-label="Remove product" (click)="removeLine(line.product.productId)"><i class="bi bi-x-lg"></i></button></td></tr>
+              <tr *ngIf="!lines.length"><td colspan="5" class="empty-lines">Products added to the order will appear here.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <aside class="summary-panel">
+      <h2>Order summary</h2><p>Review before submitting.</p>
+      <div class="summary-row"><span>Items ({{ lines.length }} products)</span><strong>{{ itemCount }}</strong></div>
+      <div class="summary-row"><span>Subtotal</span><strong>{{ subtotal | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+      <div class="summary-row"><span>Tax ({{ taxRate * 100 | number:'1.0-2' }}%)</span><strong>{{ tax | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+      <div class="summary-row grand-total"><span>Grand total</span><strong>{{ grandTotal | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+      <div class="summary-note"><i class="bi bi-info-circle"></i> Live estimate using the backend tax rate. The server verifies final totals when submitted.</div>
+      <button type="submit" class="btn btn-primary submit-order" [disabled]="submitting || !dataLoaded || !customers.length"><span *ngIf="submitting" class="spinner-border spinner-border-sm me-2"></span>{{ submitting ? 'Submitting…' : 'Create order' }} <i *ngIf="!submitting" class="bi bi-arrow-right"></i></button>
+      <div class="secure-note"><i class="bi bi-check-circle"></i> Stock and totals are verified by the server.</div>
+    </aside>
+  </form>
+</ng-container>

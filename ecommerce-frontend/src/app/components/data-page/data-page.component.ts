@@ -1,0 +1,1082 @@
+import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { FormControl, FormRecord, Validators } from '@angular/forms';
+import { forkJoin, Observable, of, switchMap } from 'rxjs';
+import { Category } from '../../models/category.model';
+import { Customer } from '../../models/customer.model';
+import { Product } from '../../models/product.model';
+import { SalesOrder, OrderStatus } from '../../models/order.model';
+import { CategoryService } from '../../services/category.service';
+import { CustomerService } from '../../services/customer.service';
+import { OrderService } from '../../services/order.service';
+import { ProductService } from '../../services/product.service';
+import { resolveSampleStudioPhoto } from '../../utils/product-image-resolver';
+
+interface AdminRecord {
+  [key: string]: unknown;
+}
+
+type EntityKind = 'categories' | 'products' | 'customers' | 'orders';
+type FieldKind = 'text' | 'email' | 'number' | 'textarea' | 'checkbox' | 'status' | 'category' | 'image';
+
+interface FormField {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  min?: number;
+  minLength?: number;
+  maxLength?: number;
+}
+
+interface EntityConfig {
+  title: string;
+  description: string;
+  singular: string;
+  idKey: string;
+  searchKeys: string[];
+  columns: Array<{ key: string; label: string }>;
+  fields: FormField[];
+  canCreate: boolean;
+  canDelete: boolean;
+}
+
+@Component({
+  selector: 'app-data-page',
+  standalone: false,
+  templateUrl: './data-page.component.html',
+  styleUrl: './data-page.component.css',
+})
+export class DataPageComponent implements OnInit {
+  readonly form: FormRecord<FormControl<string | number | boolean | null>> = new FormRecord({});
+  kind: EntityKind = 'categories';
+  config!: EntityConfig;
+  rows: AdminRecord[] = [];
+  availableCategories: Category[] = [];
+  categoryProducts: Product[] = [];
+  customerRecords: Customer[] = [];
+  customerOrders: SalesOrder[] = [];
+  filteredRows: AdminRecord[] = [];
+  search = '';
+  loading = true;
+  saving = false;
+  error = '';
+  notice = '';
+  modalOpen = false;
+  modalMode: 'create' | 'edit' | 'view' | 'delete' | 'deactivate' | 'activate' = 'view';
+  selected: AdminRecord | null = null;
+  orderStatuses: OrderStatus[] = ['PENDING', 'CONFIRMED', 'FULFILLED', 'CANCELLED'];
+  private createOnLoadRequested = false;
+  private editOnLoadRequested: number | null = null;
+  filterMode = '';
+  statusFilter = '';
+  focusedCategoryId: number | null = null;
+  selectedCustomerId: number | null = null;
+  readonly selectedCustomerIds = new Set<number>();
+  customerSort: 'customerCode' | 'fullName' = 'customerCode';
+  copyShippingFromBilling = false;
+  customerCodeDuplicate = false;
+  orderSearchField: 'orderNumber' | 'customerCode' | 'customerName' = 'orderNumber';
+  orderSearchText = '';
+  appliedOrderSearchText = '';
+  orderFromDate = '';
+  orderTillDate = '';
+  appliedOrderFromDate = '';
+  appliedOrderTillDate = '';
+  orderCustomerId = '';
+  appliedOrderCustomerId = '';
+  readonly selectedOrderStatuses = new Set<OrderStatus>();
+  private readonly appliedOrderStatuses = new Set<OrderStatus>();
+  readonly selectedOrderIds = new Set<number>();
+  pendingOrderStatus: OrderStatus | null = null;
+  pendingOrder: AdminRecord | null = null;
+  orderStatusSaving = false;
+  productView: 'table' | 'grid' = 'grid';
+  filtersExpanded = true;
+  readonly selectedCategoryIds = new Set<number>();
+  readonly favoriteProductIds = new Set<number>();
+  readonly selectedProductIds = new Set<number>();
+  readonly productColors = [
+    { name: 'Black', value: '#1f2937' },
+    { name: 'Red', value: '#9b1c1c' },
+    { name: 'Green', value: '#3f6b4f' },
+    { name: 'Beige', value: '#d8c3a5' },
+    { name: 'White', value: '#ffffff' },
+  ];
+  minPrice: number | null = null;
+  maxPrice: number | null = null;
+  colorFilter = '';
+  imageFile: File | null = null;
+  previewImageUrl = '';
+  private previewObjectUrl = '';
+
+  private readonly configs: Record<EntityKind, EntityConfig> = {
+    categories: {
+      title: 'Categories',
+      description: 'Organize your products into clear, manageable collections.',
+      singular: 'category',
+      idKey: 'categoryId',
+      searchKeys: ['categoryId', 'categoryName', 'description'],
+      columns: [{ key: 'categoryName', label: 'CATEGORY' }, { key: 'description', label: 'DESCRIPTION' }, { key: 'active', label: 'STATUS' }],
+      fields: [
+        { key: 'categoryName', label: 'Category name', kind: 'text', required: true, minLength: 2, maxLength: 100 },
+        { key: 'description', label: 'Description', kind: 'textarea', maxLength: 500 },
+        { key: 'active', label: 'Active category', kind: 'checkbox' },
+      ],
+      canCreate: true,
+      canDelete: true,
+    },
+    products: {
+      title: 'Products',
+      description: 'Manage product information, pricing and available stock.',
+      singular: 'product',
+      idKey: 'productId',
+      searchKeys: ['productName', 'sku', 'description'],
+      columns: [{ key: 'productSummary', label: 'PRODUCT' }, { key: 'categoryName', label: 'CATEGORY' }, { key: 'unitPrice', label: 'PRICE' }, { key: 'stockQuantity', label: 'STOCK' }, { key: 'active', label: 'STATUS' }],
+      fields: [
+        { key: 'sku', label: 'SKU', kind: 'text', required: true, maxLength: 50 },
+        { key: 'productName', label: 'Product name', kind: 'text', required: true, minLength: 2, maxLength: 150 },
+        { key: 'categoryId', label: 'Category', kind: 'category', required: true },
+        { key: 'unitPrice', label: 'Unit price', kind: 'number', required: true, min: 0.01 },
+        { key: 'stockQuantity', label: 'Available quantity', kind: 'number', required: true, min: 0 },
+        { key: 'description', label: 'Description', kind: 'textarea', maxLength: 1000 },
+        { key: 'imageUrl', label: 'Product image', kind: 'image', maxLength: 500 },
+        { key: 'active', label: 'Active product', kind: 'checkbox' },
+      ],
+      canCreate: true,
+      canDelete: false,
+    },
+    customers: {
+      title: 'Customers',
+      description: 'Maintain customer contact and address information.',
+      singular: 'customer',
+      idKey: 'customerId',
+      searchKeys: ['customerId', 'customerCode', 'fullName', 'email', 'phone'],
+      columns: [{ key: 'customerCode', label: 'CUSTOMER CODE' }, { key: 'fullName', label: 'CUSTOMER' }, { key: 'email', label: 'EMAIL' }, { key: 'phone', label: 'PHONE' }],
+      fields: [
+        { key: 'customerCode', label: 'Customer code', kind: 'text', required: true, maxLength: 50 },
+        { key: 'fullName', label: 'Full name', kind: 'text', required: true, minLength: 2, maxLength: 150 },
+        { key: 'email', label: 'Email address', kind: 'email', required: true, maxLength: 254 },
+        { key: 'phone', label: 'Phone number', kind: 'text', required: true, maxLength: 30 },
+        { key: 'billingAddress', label: 'Billing address', kind: 'textarea', required: true, maxLength: 500 },
+        { key: 'shippingAddress', label: 'Shipping address', kind: 'textarea', required: true, maxLength: 500 },
+      ],
+      canCreate: true,
+      canDelete: true,
+    },
+    orders: {
+      title: 'Orders',
+      description: 'Review order activity and update fulfilment status.',
+      singular: 'order',
+      idKey: 'orderId',
+      searchKeys: ['orderNumber', 'customerName', 'orderStatus'],
+      columns: [{ key: 'orderNumber', label: 'ORDER' }, { key: 'customerName', label: 'CUSTOMER' }, { key: 'orderDate', label: 'DATE' }, { key: 'grandTotal', label: 'TOTAL' }, { key: 'orderStatus', label: 'STATUS' }],
+      fields: [{ key: 'orderStatus', label: 'Order status', kind: 'status', required: true }],
+      canCreate: false,
+      canDelete: false,
+    },
+  };
+
+  constructor(
+    private readonly route: ActivatedRoute,
+    private readonly categories: CategoryService,
+    private readonly products: ProductService,
+    private readonly customers: CustomerService,
+    private readonly orders: OrderService,
+    private readonly changeDetector: ChangeDetectorRef,
+    private readonly router: Router,
+  ) {}
+
+  ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      this.filterMode = params.get('filter') ?? '';
+      this.statusFilter = params.get('status') ?? '';
+      this.search = params.get('search') ?? '';
+      this.selectedOrderStatuses.clear();
+      this.appliedOrderStatuses.clear();
+      this.statusFilter.split(',').filter(Boolean).forEach((value) => {
+        if (this.orderStatuses.includes(value as OrderStatus)) {
+          this.selectedOrderStatuses.add(value as OrderStatus);
+          this.appliedOrderStatuses.add(value as OrderStatus);
+        }
+      });
+      this.orderSearchText = params.get('search') ?? '';
+      this.appliedOrderSearchText = this.orderSearchText;
+      const searchField = params.get('searchField');
+      this.orderSearchField = searchField === 'customerCode' || searchField === 'customerName' ? searchField : 'orderNumber';
+      const editId = Number(params.get('edit'));
+      this.editOnLoadRequested = Number.isInteger(editId) && editId > 0 ? editId : null;
+      if (this.config) this.applySearch();
+      if (params.get('create') === '1') {
+        this.createOnLoadRequested = true;
+        this.openRequestedCreate();
+      }
+      this.openRequestedEdit();
+    });
+    this.route.data.subscribe((data) => {
+      const kind = data['kind'] as EntityKind;
+      this.kind = kind;
+      this.config = this.configs[kind];
+      if (kind !== 'products') this.createOnLoadRequested = false;
+      this.load();
+    });
+  }
+
+  load(): void {
+    this.loading = true;
+    this.error = '';
+    forkJoin({
+      rows: this.list(),
+      categories: this.kind === 'products' || this.kind === 'categories' ? this.categories.getAll() : of([] as Category[]),
+      products: this.kind === 'categories' ? this.products.getAll() : of([] as Product[]),
+      customers: this.kind === 'orders' ? this.customers.getAll() : of([] as Customer[]),
+      customerOrders: this.kind === 'customers' ? this.orders.getAll() : of([] as SalesOrder[]),
+    }).subscribe({
+      next: (result) => {
+        this.availableCategories = result.categories;
+        this.categoryProducts = result.products;
+        this.customerRecords = result.customers;
+        this.customerOrders = result.customerOrders;
+        this.rows = result.rows.map((row) => this.normalize(row));
+        this.applySearch();
+        if (this.kind === 'customers' && !this.rows.some((row) => Number(row['customerId']) === this.selectedCustomerId)) {
+          this.selectedCustomerId = this.rows.length ? Number(this.rows[0]['customerId']) : null;
+        }
+        this.loading = false;
+        this.openRequestedCreate();
+        this.openRequestedEdit();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.error = `Unable to load ${this.config.title.toLowerCase()}. Check the backend connection and try again.`;
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  applySearch(): void {
+    const query = this.search.trim().toLowerCase();
+    const filtered = this.rows.filter((row) => {
+      if (this.kind !== 'orders' && this.statusFilter && String(row['orderStatus'] ?? '') !== this.statusFilter) return false;
+      if (this.kind === 'customers' && this.filterMode === 'with-orders' && !this.customerOrderCount(Number(row['customerId']))) return false;
+      if (this.kind === 'orders') {
+        const orderStatus = String(row['orderStatus'] ?? '') as OrderStatus;
+        if (this.appliedOrderStatuses.size && !this.appliedOrderStatuses.has(orderStatus)) return false;
+        const orderDate = String(row['orderDate'] ?? '').slice(0, 10);
+        if (this.appliedOrderFromDate && orderDate < this.appliedOrderFromDate) return false;
+        if (this.appliedOrderTillDate && orderDate > this.appliedOrderTillDate) return false;
+        if (this.appliedOrderCustomerId && Number(row['customerId']) !== Number(this.appliedOrderCustomerId)) return false;
+        if (this.appliedOrderSearchText) {
+          const customer = this.customerForOrder(row);
+          const value = this.orderSearchField === 'orderNumber'
+            ? String(row['orderNumber'] ?? '')
+            : this.orderSearchField === 'customerCode'
+              ? String(customer?.customerCode ?? '')
+              : String(customer?.fullName ?? row['customerName'] ?? '');
+          if (!value.toLowerCase().includes(this.appliedOrderSearchText.toLowerCase())) return false;
+        }
+      }
+      if (this.filterMode === 'low-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? Infinity) > 5)) return false;
+      if (this.filterMode === 'out-of-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? 0) > 0)) return false;
+      if (this.filterMode === 'active' && row['active'] !== true) return false;
+      if (this.filterMode === 'inactive' && row['active'] === true) return false;
+      if (this.selectedCategoryIds.size && !this.selectedCategoryIds.has(Number(row['categoryId']))) return false;
+      const price = Number(row['unitPrice'] ?? 0);
+      if (this.minPrice !== null && price < this.minPrice) return false;
+      if (this.maxPrice !== null && price > this.maxPrice) return false;
+      if (this.colorFilter && !this.productMatchesColor(row, this.colorFilter)) return false;
+      return !query || this.config.searchKeys.some((key) => String(row[key] ?? '').toLowerCase().includes(query));
+    });
+    this.filteredRows = this.kind === 'customers'
+      ? filtered.sort((left, right) => String(left[this.customerSort] ?? '').localeCompare(String(right[this.customerSort] ?? '')))
+      : filtered;
+  }
+
+  get selectedCustomer(): AdminRecord | null {
+    return this.rows.find((row) => Number(row['customerId']) === this.selectedCustomerId) ?? null;
+  }
+
+  get selectedCustomerOrders(): SalesOrder[] {
+    if (!this.selectedCustomerId) return [];
+    return this.customerOrders
+      .filter((order) => order.customerId === this.selectedCustomerId)
+      .sort((left, right) => new Date(right.orderDate).getTime() - new Date(left.orderDate).getTime())
+      .slice(0, 5);
+  }
+
+  get customersWithOrdersCount(): number {
+    return this.rows.filter((row) => this.customerHasOrders(Number(row['customerId']))).length;
+  }
+
+  get allVisibleCustomersSelected(): boolean {
+    return this.filteredRows.length > 0 && this.filteredRows.every((row) => this.isCustomerSelected(row));
+  }
+
+  toggleAllCustomers(checked: boolean): void {
+    this.filteredRows.forEach((row) => this.toggleCustomerSelection(row, checked));
+  }
+
+  selectCustomer(row: AdminRecord): void {
+    this.selectedCustomerId = Number(row['customerId']);
+  }
+
+  customerInitials(row: AdminRecord): string {
+    return String(row['fullName'] ?? 'Customer')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join('');
+  }
+
+  customerId(row: AdminRecord): number {
+    return Number(row['customerId']);
+  }
+
+  customerAvatarIndex(row: AdminRecord): number {
+    return this.customerId(row) % 5;
+  }
+
+  customerOrderCount(customerId: number): number {
+    return this.customerOrders.filter((order) => order.customerId === customerId).length;
+  }
+
+  customerHasOrders(customerId: number): boolean {
+    return this.customerOrderCount(customerId) > 0;
+  }
+
+  sameCustomerAddress(row: AdminRecord): boolean {
+    return String(row['billingAddress'] ?? '').trim().toLowerCase() === String(row['shippingAddress'] ?? '').trim().toLowerCase();
+  }
+
+  toggleCustomerSelection(row: AdminRecord, checked: boolean): void {
+    const id = Number(row['customerId']);
+    if (checked) this.selectedCustomerIds.add(id);
+    else this.selectedCustomerIds.delete(id);
+  }
+
+  isCustomerSelected(row: AdminRecord): boolean {
+    return this.selectedCustomerIds.has(Number(row['customerId']));
+  }
+
+  copyCustomerField(value: unknown): void {
+    const text = String(value ?? '');
+    if (text) void navigator.clipboard?.writeText(text);
+  }
+
+  setCustomerSort(value: 'customerCode' | 'fullName'): void {
+    this.customerSort = value;
+    this.applySearch();
+  }
+
+  clearCustomerInspector(): void {
+    this.selectedCustomerId = null;
+  }
+
+  setCopyShippingFromBilling(checked: boolean): void {
+    this.copyShippingFromBilling = checked;
+    if (checked) {
+      this.form.controls['shippingAddress']?.setValue(String(this.form.controls['billingAddress']?.value ?? ''));
+    }
+  }
+
+  onBillingAddressChange(value: string): void {
+    if (this.copyShippingFromBilling) this.form.controls['shippingAddress']?.setValue(value);
+  }
+
+  customerDeleteMessage(customerId: number): string {
+    const count = this.customerOrderCount(customerId);
+    return count
+      ? `Cannot delete this customer because ${count} sales order${count === 1 ? '' : 's'} reference the record.`
+      : 'Delete this customer? This action cannot be undone.';
+  }
+
+  toggleCategoryFilter(categoryId: number, checked: boolean): void {
+    if (checked) this.selectedCategoryIds.add(categoryId);
+    else this.selectedCategoryIds.delete(categoryId);
+    this.applySearch();
+  }
+
+  focusCategory(row: AdminRecord): void {
+    this.focusedCategoryId = Number(row['categoryId']);
+  }
+
+  categoryProductCount(categoryId: number): number {
+    return this.categoryProducts.filter((product) => Number(product.categoryId) === categoryId).length;
+  }
+
+  categoryId(row: AdminRecord): number {
+    return Number(row['categoryId']);
+  }
+
+  productsForCategory(categoryId: number): Product[] {
+    return this.categoryProducts.filter((product) => Number(product.categoryId) === categoryId);
+  }
+
+  openCategoryActivation(row: AdminRecord): void {
+    this.selected = row;
+    this.modalMode = row['active'] === true ? 'deactivate' : 'activate';
+    this.modalOpen = true;
+  }
+
+  updateCategoryActivation(): void {
+    if (!this.selected || this.saving || this.kind !== 'categories') return;
+    const categoryId = Number(this.selected['categoryId']);
+    const wasActive = this.selected['active'] === true;
+    const payload: Partial<Category> = {
+      categoryName: String(this.selected['categoryName'] ?? ''),
+      description: String(this.selected['description'] ?? ''),
+      active: !wasActive,
+    };
+    this.saving = true;
+    this.categories.update(categoryId, payload).subscribe({
+      next: () => {
+        this.saving = false;
+        this.closeModal();
+        this.notice = `Category ${wasActive ? 'deactivated' : 'activated'} successfully.`;
+        this.load();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.saving = false;
+        this.error = `Could not ${wasActive ? 'deactivate' : 'activate'} this category. Check the backend response and try again.`;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  isCategorySelected(categoryId: number): boolean {
+    return this.selectedCategoryIds.has(categoryId);
+  }
+
+  productCountForCategory(categoryId: number): number {
+    return this.rows.filter((row) => Number(row['categoryId']) === categoryId).length;
+  }
+
+  selectColor(color: string): void {
+    this.colorFilter = this.colorFilter === color ? '' : color;
+    this.applySearch();
+  }
+
+  resetCatalogueFilters(): void {
+    this.selectedCategoryIds.clear();
+    this.minPrice = null;
+    this.maxPrice = null;
+    this.colorFilter = '';
+    this.filterMode = '';
+    this.search = '';
+    this.applySearch();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { filter: null, search: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  get activeCatalogueFilterCount(): number {
+    return this.selectedCategoryIds.size
+      + Number(this.minPrice !== null)
+      + Number(this.maxPrice !== null)
+      + Number(!!this.colorFilter)
+      + Number(!!this.filterMode)
+      + Number(!!this.search.trim());
+  }
+
+  toggleFavorite(row: AdminRecord): void {
+    const id = this.rowId(row);
+    if (this.favoriteProductIds.has(id)) this.favoriteProductIds.delete(id);
+    else this.favoriteProductIds.add(id);
+  }
+
+  isFavorite(row: AdminRecord): boolean {
+    return this.favoriteProductIds.has(this.rowId(row));
+  }
+
+  toggleProductSelection(row: AdminRecord, checked: boolean): void {
+    const id = this.rowId(row);
+    if (checked) this.selectedProductIds.add(id);
+    else this.selectedProductIds.delete(id);
+  }
+
+  isProductSelected(row: AdminRecord): boolean {
+    return this.selectedProductIds.has(this.rowId(row));
+  }
+
+  openInventoryEdit(row: AdminRecord): void {
+    this.openEdit(row);
+    window.setTimeout(() => document.getElementById('stockQuantity')?.focus(), 0);
+  }
+
+  setFilter(value: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { filter: value || null, ...(this.kind === 'categories' || this.kind === 'customers' ? { search: this.search || null } : {}) },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  setStatusFilter(value: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { status: value || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  setOrderStatusSelection(status: OrderStatus, checked: boolean): void {
+    if (checked) this.selectedOrderStatuses.add(status);
+    else this.selectedOrderStatuses.delete(status);
+  }
+
+  setAllOrderStatusSelections(checked: boolean): void {
+    this.selectedOrderStatuses.clear();
+    if (checked) this.orderStatuses.forEach((status) => this.selectedOrderStatuses.add(status));
+  }
+
+  searchOrders(): void {
+    this.appliedOrderStatuses.clear();
+    this.selectedOrderStatuses.forEach((status) => this.appliedOrderStatuses.add(status));
+    this.appliedOrderFromDate = this.orderFromDate;
+    this.appliedOrderTillDate = this.orderTillDate;
+    this.appliedOrderCustomerId = this.orderCustomerId;
+    this.appliedOrderSearchText = this.orderSearchText.trim();
+    this.statusFilter = '';
+    this.applySearch();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        status: this.appliedOrderStatuses.size ? [...this.appliedOrderStatuses].join(',') : null,
+        search: this.appliedOrderSearchText || null,
+        searchField: this.appliedOrderSearchText ? this.orderSearchField : null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  resetOrderFilters(): void {
+    this.selectedOrderStatuses.clear();
+    this.appliedOrderStatuses.clear();
+    this.orderFromDate = '';
+    this.orderTillDate = '';
+    this.appliedOrderFromDate = '';
+    this.appliedOrderTillDate = '';
+    this.orderCustomerId = '';
+    this.appliedOrderCustomerId = '';
+    this.orderSearchText = '';
+    this.appliedOrderSearchText = '';
+    this.orderSearchField = 'orderNumber';
+    this.statusFilter = '';
+    this.applySearch();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { status: null, search: null, searchField: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  setToday(target: 'from' | 'till'): void {
+    const today = new Date();
+    const value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (target === 'from') this.orderFromDate = value;
+    else this.orderTillDate = value;
+  }
+
+  customerForOrder(row: AdminRecord): Customer | null {
+    const customerId = Number(row['customerId']);
+    const found = this.customerRecords.find((customer) => customer.customerId === customerId);
+    if (found) return found;
+    const nested = row['customer'];
+    return nested && typeof nested === 'object' ? nested as Customer : null;
+  }
+
+  orderItemsCount(row: AdminRecord): number {
+    const items = row['items'];
+    if (Array.isArray(items)) return items.length;
+    return Number(row['itemCount'] ?? row['itemsCount'] ?? 0);
+  }
+
+  orderMoney(row: AdminRecord, key: 'subtotal' | 'taxAmount' | 'grandTotal'): number {
+    return Number(row[key] ?? 0);
+  }
+
+  orderDate(row: AdminRecord): string {
+    return String(row['orderDate'] ?? '');
+  }
+
+  isOrderSelected(row: AdminRecord): boolean {
+    return this.selectedOrderIds.has(this.rowId(row));
+  }
+
+  toggleOrderSelection(row: AdminRecord, checked: boolean): void {
+    const id = this.rowId(row);
+    if (checked) this.selectedOrderIds.add(id);
+    else this.selectedOrderIds.delete(id);
+  }
+
+  get allVisibleOrdersSelected(): boolean {
+    return this.filteredRows.length > 0 && this.filteredRows.every((row) => this.isOrderSelected(row));
+  }
+
+  toggleAllOrders(checked: boolean): void {
+    this.filteredRows.forEach((row) => {
+      if (checked) this.selectedOrderIds.add(this.rowId(row));
+      else this.selectedOrderIds.delete(this.rowId(row));
+    });
+  }
+
+  requestInlineOrderStatus(row: AdminRecord, status: string): void {
+    const currentStatus = String(row['orderStatus'] ?? '');
+    if (!this.isValidOrderTransition(currentStatus, status)) return;
+    this.pendingOrder = row;
+    this.pendingOrderStatus = status as OrderStatus;
+  }
+
+  confirmInlineOrderStatus(): void {
+    if (!this.pendingOrder || !this.pendingOrderStatus || this.orderStatusSaving) return;
+    const id = Number(this.pendingOrder['orderId']);
+    const status = this.pendingOrderStatus;
+    this.orderStatusSaving = true;
+    this.error = '';
+    this.orders.update(id, { orderStatus: status }).subscribe({
+      next: (updated) => {
+        const index = this.rows.findIndex((row) => Number(row['orderId']) === id);
+        if (index >= 0) this.rows[index] = { ...this.rows[index], ...updated, orderStatus: status };
+        this.pendingOrder = null;
+        this.pendingOrderStatus = null;
+        this.orderStatusSaving = false;
+        this.notice = `Order ${String(updated['orderNumber'] ?? this.rows[index]?.['orderNumber'] ?? '')} updated to ${status.toLowerCase()}.`;
+        this.applySearch();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.pendingOrder = null;
+        this.pendingOrderStatus = null;
+        this.orderStatusSaving = false;
+        this.error = 'Could not update order status. The backend may reject this status transition.';
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  cancelInlineOrderStatus(): void {
+    if (!this.orderStatusSaving) {
+      this.pendingOrder = null;
+      this.pendingOrderStatus = null;
+    }
+  }
+
+  orderStatusChangeDetails(): string {
+    if (this.pendingOrderStatus === 'CONFIRMED') return 'Confirming this order reduces available product stock.';
+    if (this.pendingOrderStatus === 'CANCELLED' && this.pendingOrder?.['orderStatus'] === 'CONFIRMED') {
+      return 'Cancelling this confirmed order restores its quantities to inventory.';
+    }
+    if (this.pendingOrderStatus === 'FULFILLED') return 'This marks the confirmed order as fulfilled.';
+    return 'This updates the order fulfilment status.';
+  }
+
+  orderStatusOptions(row: AdminRecord): OrderStatus[] {
+    const current = String(row['orderStatus'] ?? '') as OrderStatus;
+    return [current, ...(current === 'PENDING' ? ['CONFIRMED', 'CANCELLED'] as OrderStatus[] : current === 'CONFIRMED' ? ['FULFILLED', 'CANCELLED'] as OrderStatus[] : [])];
+  }
+
+  private isValidOrderTransition(current: string, requested: string): boolean {
+    if (current === 'PENDING') return requested === 'CONFIRMED' || requested === 'CANCELLED';
+    if (current === 'CONFIRMED') return requested === 'FULFILLED' || requested === 'CANCELLED';
+    return false;
+  }
+
+  openCreate(): void {
+    this.selected = null;
+    this.modalMode = 'create';
+    this.buildForm({});
+    this.copyShippingFromBilling = false;
+    this.customerCodeDuplicate = false;
+    this.resetImagePreview('');
+    this.modalOpen = true;
+  }
+
+  openEdit(row: AdminRecord): void {
+    this.selected = row;
+    this.modalMode = 'edit';
+    if (this.kind === 'customers') this.selectedCustomerId = Number(row['customerId']);
+    this.buildForm(row);
+    this.copyShippingFromBilling = this.kind === 'customers' && this.sameCustomerAddress(row);
+    this.customerCodeDuplicate = false;
+    this.resetImagePreview(String(row['imageUrl'] ?? ''));
+    this.modalOpen = true;
+  }
+
+  openView(row: AdminRecord): void {
+    this.selected = row;
+    this.modalMode = 'view';
+    this.modalOpen = true;
+  }
+
+  openDelete(row: AdminRecord): void {
+    if (this.kind === 'customers' && this.customerHasOrders(Number(row['customerId']))) {
+      this.error = this.customerDeleteMessage(Number(row['customerId']));
+      return;
+    }
+    this.selected = row;
+    this.modalMode = 'delete';
+    this.modalOpen = true;
+  }
+
+  openProductActivation(row: AdminRecord): void {
+    this.selected = row;
+    this.modalMode = row['active'] === true ? 'deactivate' : 'activate';
+    this.modalOpen = true;
+  }
+
+  closeModal(): void {
+    this.modalOpen = false;
+    this.selected = null;
+    this.copyShippingFromBilling = false;
+    this.customerCodeDuplicate = false;
+    this.imageFile = null;
+    this.resetImagePreview('');
+  }
+
+  save(): void {
+    this.customerCodeDuplicate = false;
+    if (this.kind === 'customers') {
+      const customerCode = String(this.form.controls['customerCode']?.value ?? '').trim().toLowerCase();
+      this.customerCodeDuplicate = this.customerRecords.some((customer) =>
+        customer.customerCode.trim().toLowerCase() === customerCode
+        && customer.customerId !== Number(this.selected?.['customerId']),
+      );
+      if (this.customerCodeDuplicate) {
+        this.form.controls['customerCode']?.markAsTouched();
+        return;
+      }
+    }
+    if (this.form.invalid || this.saving) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    const payload = { ...this.form.getRawValue() } as AdminRecord;
+    if (this.kind === 'customers' && this.copyShippingFromBilling) {
+      payload['shippingAddress'] = payload['billingAddress'];
+    }
+    const id = this.selected ? Number(this.selected[this.config.idKey]) : undefined;
+    const request = this.kind === 'products' && this.imageFile
+      ? this.products.uploadImage(this.imageFile).pipe(
+        switchMap((uploaded) => this.persistProduct({ ...payload, imageUrl: uploaded.imageUrl }, id)),
+      )
+      : id === undefined ? this.create(payload) : this.update(id, payload);
+    request.subscribe({
+      next: (saved) => {
+        this.saving = false;
+        if (this.kind === 'customers') this.selectedCustomerId = Number(saved['customerId'] ?? id);
+        this.closeModal();
+        this.notice = `${this.config.singular} ${id === undefined ? 'created' : 'updated'} successfully.`;
+        this.load();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.saving = false;
+        this.error = `Could not save this ${this.config.singular}. Check for duplicate values or invalid references.`;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  onImageUrlChange(value: string): void {
+    this.imageFile = null;
+    this.resetImagePreview(value);
+  }
+
+  onImageFileChange(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      this.error = 'Choose a JPEG, PNG, GIF, or WebP image no larger than 5 MB.';
+      input.value = '';
+      return;
+    }
+    this.error = '';
+    this.imageFile = file;
+    this.resetImagePreview(URL.createObjectURL(file));
+  }
+
+  removeImage(): void {
+    this.imageFile = null;
+    this.form.controls['imageUrl']?.setValue('');
+    this.resetImagePreview('');
+  }
+
+  useSampleStudioPhoto(): void {
+    const categoryId = Number(this.form.controls['categoryId']?.value);
+    const categoryName = this.availableCategories.find((category) => category.categoryId === categoryId)?.categoryName;
+    const productName = String(this.form.controls['productName']?.value ?? '');
+    const sku = String(this.form.controls['sku']?.value ?? '');
+    const imageUrl = resolveSampleStudioPhoto(productName, categoryName, sku);
+    this.imageFile = null;
+    this.resetImagePreview(imageUrl);
+  }
+
+  deleteSelected(): void {
+    if (!this.selected || this.saving) return;
+    if (this.kind === 'customers' && this.customerHasOrders(Number(this.selected['customerId']))) {
+      this.error = this.customerDeleteMessage(Number(this.selected['customerId']));
+      this.closeModal();
+      return;
+    }
+    this.saving = true;
+    this.remove(Number(this.selected[this.config.idKey])).subscribe({
+      next: () => {
+        this.saving = false;
+        this.closeModal();
+        this.notice = `${this.config.singular} deleted successfully.`;
+        this.load();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.saving = false;
+        this.error = `Could not delete this ${this.config.singular}. It may be referenced by existing records.`;
+        this.closeModal();
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  updateProductActivation(): void {
+    if (!this.selected || this.saving || this.kind !== 'products') return;
+    const wasActive = this.selected['active'] === true;
+    const productId = Number(this.selected['productId']);
+    const payload: Partial<Product> = {
+      sku: String(this.selected['sku'] ?? ''),
+      productName: String(this.selected['productName'] ?? ''),
+      categoryId: Number(this.selected['categoryId']),
+      unitPrice: Number(this.selected['unitPrice']),
+      stockQuantity: Number(this.selected['stockQuantity']),
+      description: String(this.selected['description'] ?? ''),
+      imageUrl: (this.selected['imageUrl'] as string | null | undefined) ?? null,
+      active: !wasActive,
+    };
+    this.saving = true;
+    this.products.update(productId, payload).subscribe({
+      next: () => {
+        this.saving = false;
+        this.closeModal();
+        this.notice = `Product ${wasActive ? 'deactivated' : 'activated'} successfully.`;
+        this.load();
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.saving = false;
+        this.error = `Could not ${wasActive ? 'deactivate' : 'activate'} this product. Check the backend response and try again.`;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  openOrder(row: AdminRecord): void {
+    if (this.kind === 'orders') void this.router.navigate(['/orders', Number(row['orderId'])]);
+  }
+
+  stopRowClick(event: Event): void {
+    event.stopPropagation();
+  }
+
+  fieldError(field: FormField): string {
+    const control = this.form.controls[field.key];
+    if (field.key === 'customerCode' && this.customerCodeDuplicate) return 'This customer code is already in use.';
+    if (!control.touched) return '';
+    if (control.hasError('required')) return `${field.label} is required.`;
+    if (control.hasError('email')) return 'Enter a valid email address.';
+    if (control.hasError('pattern')) return 'Enter a valid phone number.';
+    if (control.hasError('min')) return `Value must be at least ${field.min}.`;
+    if (control.hasError('minlength')) return `Enter at least ${field.minLength} characters.`;
+    if (control.hasError('maxlength')) return `Maximum length is ${field.maxLength} characters.`;
+    return '';
+  }
+
+  get titleForModal(): string {
+    return this.modalMode === 'create' ? `Add ${this.config.singular}`
+      : this.modalMode === 'edit' ? `Edit ${this.config.singular}`
+      : this.modalMode === 'delete' ? `Delete ${this.config.singular}`
+      : this.modalMode === 'deactivate' ? 'Deactivate product'
+      : this.modalMode === 'activate' ? 'Activate product'
+      : `${this.config.singular} details`;
+  }
+
+  get orderCreateUrl(): string {
+    return '/orders/new';
+  }
+
+  displayValue(row: AdminRecord, key: string): string {
+    const value = row[key];
+    if (key === 'productSummary') return String(row['productName'] ?? '—');
+    if (key === 'categoryName' && value === undefined && row['category'] && typeof row['category'] === 'object') {
+      return String((row['category'] as Record<string, unknown>)['categoryName'] ?? '—');
+    }
+    if (key === 'customerName' && value === undefined && row['customer'] && typeof row['customer'] === 'object') {
+      return String((row['customer'] as Record<string, unknown>)['fullName'] ?? '—');
+    }
+    if (key === 'orderDate' && value) return new Date(String(value)).toLocaleDateString();
+    if (key === 'unitPrice' || key === 'grandTotal') return Number(value ?? 0).toLocaleString(undefined, { style: 'currency', currency: 'INR' });
+    if (key === 'active') return value ? 'Active' : 'Inactive';
+    if (key === 'orderStatus') return String(value ?? '').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+    return value === null || value === undefined || value === '' ? '—' : String(value);
+  }
+
+  badgeStatus(row: AdminRecord, key: string): string {
+    return key === 'orderStatus'
+      ? String(row['orderStatus'] ?? '')
+      : row['active'] === true ? 'ACTIVE' : 'INACTIVE';
+  }
+
+  stockStatus(row: AdminRecord): { key: string; label: string } {
+    const stock = Number(row['stockQuantity'] ?? 0);
+    if (stock <= 0) return { key: 'OUT_OF_STOCK', label: 'Out of Stock' };
+    if (stock <= 5) return { key: 'LOW_STOCK', label: 'Low Stock' };
+    return { key: 'IN_STOCK', label: 'In Stock' };
+  }
+
+  rowId(row: AdminRecord): number {
+    return Number(row[this.config.idKey]);
+  }
+
+  unitPrice(row: AdminRecord): number {
+    return Number(row['unitPrice'] ?? 0);
+  }
+
+  productImageUrl(row: AdminRecord): string | null {
+    const value = row['imageUrl'];
+    return typeof value === 'string' && value.trim() ? value : null;
+  }
+
+  imageFieldValue(key: string): string {
+    return String(this.form.controls[key]?.value ?? '');
+  }
+
+  private buildForm(row: AdminRecord): void {
+    Object.keys(this.form.controls).forEach((key) => this.form.removeControl(key));
+    for (const field of this.config.fields) {
+      const value = row[field.key] ?? (field.kind === 'checkbox' ? true : field.kind === 'status' ? 'PENDING' : null);
+      const validators = [];
+      if (field.required) validators.push(Validators.required);
+      if (field.kind === 'email') validators.push(Validators.email);
+      if (field.key === 'phone') validators.push(Validators.pattern(/^[+()\d .-]{7,30}$/));
+      if (field.min !== undefined) validators.push(Validators.min(field.min));
+      if (field.minLength !== undefined) validators.push(Validators.minLength(field.minLength));
+      if (field.maxLength !== undefined) validators.push(Validators.maxLength(field.maxLength));
+      this.form.addControl(field.key, new FormControl<string | number | boolean | null>(value as string | number | boolean | null, validators));
+    }
+  }
+
+  private resetImagePreview(value: string): void {
+    if (this.previewObjectUrl) URL.revokeObjectURL(this.previewObjectUrl);
+    this.previewObjectUrl = value.startsWith('blob:') ? value : '';
+    this.previewImageUrl = value;
+    if (this.form.controls['imageUrl'] && !value.startsWith('blob:')) {
+      this.form.controls['imageUrl'].setValue(value);
+    }
+  }
+
+  private persistProduct(payload: AdminRecord, id: number | undefined): Observable<AdminRecord> {
+    return id === undefined
+      ? this.products.create(payload as Partial<Product>)
+      : this.products.update(id, payload as Partial<Product>);
+  }
+
+  private list(): Observable<AdminRecord[]> {
+    switch (this.kind) {
+      case 'categories': return this.categories.getAll();
+      case 'products': return this.products.getAll();
+      case 'customers': return this.customers.getAll();
+      case 'orders': return this.orders.getAll();
+    }
+  }
+
+  private create(payload: AdminRecord): Observable<AdminRecord> {
+    switch (this.kind) {
+      case 'categories': return this.categories.create(payload as Partial<Category>);
+      case 'products': return this.products.create(payload as Partial<Product>);
+      case 'customers': return this.customers.create(payload as Partial<Customer>);
+      case 'orders': return this.orders.create(payload as Partial<SalesOrder>);
+    }
+  }
+
+  private update(id: number, payload: AdminRecord): Observable<AdminRecord> {
+    switch (this.kind) {
+      case 'categories': return this.categories.update(id, payload as Partial<Category>);
+      case 'products': return this.products.update(id, payload as Partial<Product>);
+      case 'customers': return this.customers.update(id, payload as Partial<Customer>);
+      case 'orders': {
+        const orderStatus = payload['orderStatus'] as OrderStatus;
+        return this.orders.update(id, { orderStatus } as Partial<SalesOrder>);
+      }
+    }
+  }
+
+  private remove(id: number): Observable<void> {
+    switch (this.kind) {
+      case 'categories': return this.categories.delete(id);
+      case 'products': return this.products.delete(id);
+      case 'customers': return this.customers.delete(id);
+      case 'orders': return this.orders.delete(id);
+    }
+  }
+
+  private normalize(row: AdminRecord): AdminRecord {
+    const normalized = { ...row };
+    if (this.kind === 'products' && normalized['categoryName'] === undefined && normalized['category'] && typeof normalized['category'] === 'object') {
+      normalized['categoryName'] = (normalized['category'] as Record<string, unknown>)['categoryName'];
+    }
+    if (this.kind === 'products' && normalized['categoryName'] === undefined) {
+      normalized['categoryName'] = this.availableCategories.find((category) => category.categoryId === Number(normalized['categoryId']))?.categoryName;
+    }
+    if (this.kind === 'orders' && normalized['customerName'] === undefined && normalized['customer'] && typeof normalized['customer'] === 'object') {
+      normalized['customerName'] = (normalized['customer'] as Record<string, unknown>)['fullName'];
+    }
+    return normalized;
+  }
+
+  private productMatchesColor(row: AdminRecord, color: string): boolean {
+    const searchable = `${row['productName'] ?? ''} ${row['description'] ?? ''}`.toLowerCase();
+    const colorTerms: Record<string, string[]> = {
+      black: ['black', 'charcoal', 'onyx'],
+      red: ['red', 'crimson', 'scarlet'],
+      green: ['green', 'olive', 'sage'],
+      beige: ['beige', 'tan', 'cream', 'natural', 'wood'],
+      white: ['white', 'ivory', 'silver', 'clear'],
+    };
+    return (colorTerms[color] ?? []).some((term) => searchable.includes(term));
+  }
+
+  private openRequestedCreate(): void {
+    if (!this.createOnLoadRequested || this.kind !== 'products' || this.loading || this.error) return;
+    this.createOnLoadRequested = false;
+    this.openCreate();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { create: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private openRequestedEdit(): void {
+    if (this.editOnLoadRequested === null || this.kind !== 'products' || this.loading || this.error) return;
+    const row = this.rows.find((item) => Number(item[this.config.idKey]) === this.editOnLoadRequested);
+    if (!row) return;
+    this.editOnLoadRequested = null;
+    this.openEdit(row);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { edit: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+}

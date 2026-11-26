@@ -1,0 +1,79 @@
+<div id="app-shell" class="app-shell">
+  <aside class="workspace-rail" aria-label="Workspace modules">
+    <a class="rail-brand" routerLink="/dashboard" aria-label="Merchflow dashboard"><i class="bi bi-box-seam"></i></a>
+    <nav class="rail-modules">
+      <a routerLink="/dashboard" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Dashboard" title="Dashboard"><i class="bi bi-grid-1x2-fill"></i></a>
+      <a routerLink="/orders" routerLinkActive="active" aria-label="Orders" title="Orders"><i class="bi bi-receipt"></i></a>
+      <a routerLink="/products" routerLinkActive="active" aria-label="Products" title="Products"><i class="bi bi-box-seam"></i></a>
+      <a routerLink="/categories" routerLinkActive="active" aria-label="Categories" title="Categories"><i class="bi bi-collection"></i></a>
+      <a routerLink="/customers" routerLinkActive="active" aria-label="Customers" title="Customers"><i class="bi bi-people"></i></a>
+    </nav>
+    <div class="rail-create">
+      <button type="button" class="rail-create-button" aria-label="Quick create" [attr.aria-expanded]="quickActionsOpen" (click)="quickActionsOpen = !quickActionsOpen"><i class="bi bi-plus-lg"></i></button>
+      <div class="rail-create-menu" *ngIf="quickActionsOpen">
+        <a routerLink="/orders/new" (click)="quickActionsOpen = false"><i class="bi bi-receipt"></i> Create order</a>
+        <a routerLink="/products" [queryParams]="{ create: 1 }" (click)="quickActionsOpen = false"><i class="bi bi-box-seam"></i> Add product</a>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="operations-drawer" [class.drawer-open]="menuOpen">
+    <div class="drawer-header">
+      <a class="drawer-brand" routerLink="/dashboard"><span class="drawer-logo"><i class="bi bi-box-seam"></i></span><span><strong>Merchflow</strong><small>RETAIL OPERATIONS</small></span></a>
+      <button type="button" class="drawer-search" aria-label="Focus global search" (click)="focusSearch()"><i class="bi bi-search"></i></button>
+    </div>
+    <div class="drawer-section-label">RETAIL WORKSPACE</div>
+    <nav class="drawer-module-links" aria-label="Retail workspace navigation">
+      <a routerLink="/dashboard" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }"><i class="bi bi-grid-1x2-fill"></i> Dashboard</a>
+      <a routerLink="/orders" routerLinkActive="current"><i class="bi bi-receipt"></i> Orders</a>
+      <a routerLink="/products" routerLinkActive="current"><i class="bi bi-box-seam"></i> Products</a>
+      <a routerLink="/categories" routerLinkActive="current"><i class="bi bi-collection"></i> Categories</a>
+      <a routerLink="/customers" routerLinkActive="current"><i class="bi bi-people"></i> Customers</a>
+      <a routerLink="/settings" routerLinkActive="current"><i class="bi bi-gear"></i> Settings</a>
+    </nav>
+    <div class="drawer-section-label">QUICK DIRECTORY</div>
+    <nav class="drawer-links">
+      <a routerLink="/customers" routerLinkActive="current"><span class="directory-icon customers-icon"><i class="bi bi-people"></i></span><span class="directory-copy"><strong>Customers</strong><small><span class="avatar-stack"><i>J</i><i>T</i><i>+</i></span> Customer directory</small></span><b class="directory-count">{{ customers.length }}</b></a>
+      <a routerLink="/orders" [queryParams]="{ status: 'PENDING' }" routerLinkActive="current"><span class="directory-icon pending-icon"><i class="bi bi-clock"></i></span><span class="directory-copy"><strong>Pending orders</strong><small>Awaiting confirmation</small></span><b class="count-pill count-pending">{{ count('PENDING') }}</b></a>
+      <a routerLink="/orders" [queryParams]="{ status: 'CONFIRMED' }" routerLinkActive="current"><span class="directory-icon confirmed-icon"><i class="bi bi-check2-circle"></i></span><span class="directory-copy"><strong>Confirmed orders</strong><small>Ready for fulfilment</small></span><b class="count-pill count-confirmed">{{ count('CONFIRMED') }}</b></a>
+    </nav>
+    <button class="drawer-section-toggle" type="button" [attr.aria-expanded]="maintenanceOpen" (click)="maintenanceOpen = !maintenanceOpen"><span>STORE MAINTENANCE</span><i class="bi" [ngClass]="maintenanceOpen ? 'bi-chevron-down' : 'bi-chevron-right'"></i></button>
+    <nav class="drawer-links maintenance-links" *ngIf="maintenanceOpen">
+      <a routerLink="/orders" [queryParams]="{ status: 'CANCELLED' }"><span class="maintenance-marker cancelled-marker"></span><span class="directory-copy"><strong>Cancelled orders</strong><small>Closed order records</small></span><b class="small-count">{{ count('CANCELLED') }}</b></a>
+      <a routerLink="/products" [queryParams]="{ filter: 'low-stock' }"><span class="maintenance-marker stock-marker"></span><span class="directory-copy"><strong>Low / out of stock</strong><small>Five or fewer available</small></span><b class="small-count">{{ lowStockCount }}</b></a>
+    </nav>
+    <section class="activity-feed">
+      <div class="activity-heading"><div><span class="drawer-section-label">RECENT ACTIVITY</span><small>Live order updates</small></div><i class="bi bi-activity"></i></div>
+      <a class="activity-item" *ngFor="let order of recentOrders" [routerLink]="['/orders', order.orderId]">
+        <span class="activity-dot" [ngClass]="'activity-' + order.orderStatus.toLowerCase()"></span>
+        <span><strong>{{ activityLabel(order) }}</strong><small><code>{{ order.orderNumber }}</code> · {{ order.orderDate | date:'MMM d, h:mm a' }}</small></span>
+      </a>
+      <p class="activity-empty" *ngIf="!recentOrders.length">New order activity will appear here.</p>
+    </section>
+    <div class="workspace-label">• RETAIL WORKSPACE</div>
+    <div class="drawer-footer"><span class="connection-dot" [ngClass]="'connection-' + apiStatus"></span><span>{{ apiStatus === 'checking' ? 'Connecting to store…' : apiStatus === 'connected' ? 'Store systems online' : 'Store API unavailable' }}</span><a class="drawer-user" routerLink="/profile"><span class="user-avatar">OP</span><span><strong>Operations</strong><small>Store administrator</small></span><i class="bi bi-three-dots"></i></a></div>
+  </aside>
+
+  <div class="mobile-scrim" *ngIf="menuOpen" (click)="menuOpen = false"></div>
+  <main class="main-area">
+    <header class="topbar">
+      <button class="menu-toggle" type="button" aria-label="Toggle navigation" (click)="menuOpen = !menuOpen"><i class="bi bi-list"></i></button>
+      <div class="breadcrumb-label"><span>Retail workspace</span><i class="bi bi-chevron-right"></i><strong>{{ pageTitle }}</strong></div>
+      <div class="topbar-search">
+        <i class="bi bi-search"></i><input #globalSearch type="search" [ngModel]="searchTerm" (ngModelChange)="updateSearch($event)" (focus)="searchOpen = !!searchTerm" (blur)="closeSearchResults()" placeholder="Search orders, SKU, customers…" autocomplete="off">
+        <kbd>⌘ K</kbd>
+        <div class="top-search-results" *ngIf="searchOpen">
+          <a *ngFor="let result of searchResults" [routerLink]="result.route" (mousedown)="$event.preventDefault()" (click)="searchOpen = false"><strong>{{ result.label }}</strong><small>{{ result.detail }}</small></a>
+          <p *ngIf="!searchResults.length">No matching order, SKU, or customer code.</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <a *ngIf="pageTitle === 'Products'" class="topbar-action topbar-create-order" routerLink="/orders/new"><i class="bi bi-plus-lg"></i> Create order</a>
+        <a *ngIf="pageTitle === 'Products'" class="topbar-action topbar-add-product" routerLink="/products" [queryParams]="{ create: 1 }"><i class="bi bi-plus-lg"></i> Add product</a>
+        <a class="notification-button" routerLink="/products" [queryParams]="{ filter: 'low-stock' }" aria-label="View low stock alerts"><i class="bi bi-bell"></i><span *ngIf="lowStockCount"></span></a>
+        <a class="top-profile" routerLink="/profile" aria-label="Open Operations account profile"><span class="top-avatar">OP</span><span><strong>Operations</strong><small>Administrator</small></span></a>
+      </div>
+    </header>
+    <section class="page-content"><router-outlet></router-outlet></section>
+  </main>
+</div>

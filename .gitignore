@@ -1,0 +1,31 @@
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+target/
+**/target/
+**/.angular/
+coverage/
+**/coverage/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+**/application-local.properties
+**/application-local.yml
+**/application-local.yaml
+*.pem
+*.key
+*.p12
+*.jks
+
+# Local uploads and logs
+**/uploads/products/
+*.log
+npm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db
