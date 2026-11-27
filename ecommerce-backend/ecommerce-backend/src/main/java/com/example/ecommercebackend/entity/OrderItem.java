@@ -27,9 +27,21 @@ public class OrderItem {
 	@JoinColumn(name = "order_id", nullable = false)
 	private SalesOrder salesOrder;
 
-	@ManyToOne(fetch = FetchType.LAZY, optional = false)
-	@JoinColumn(name = "product_id", nullable = false)
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "product_id")
 	private Product product;
+
+	@Column(name = "historical_product_id")
+	private Long historicalProductId;
+
+	@Column(name = "historical_product_name", length = 150)
+	private String historicalProductName;
+
+	@Column(name = "historical_sku", length = 50)
+	private String historicalSku;
+
+	@Column(name = "historical_image_url", length = 500)
+	private String historicalImageUrl;
 
 	@Column(nullable = false)
 	private int quantity;
@@ -65,6 +77,31 @@ public class OrderItem {
 
 	public void setProduct(Product product) {
 		this.product = product;
+	}
+
+	public Long getProductId() {
+		return product != null ? product.getProductId() : historicalProductId;
+	}
+
+	public String getProductName() {
+		return product != null ? product.getProductName() : historicalProductName;
+	}
+
+	public String getSku() {
+		return product != null ? product.getSku() : historicalSku;
+	}
+
+	public String getImageUrl() {
+		return product != null ? product.getImageUrl() : historicalImageUrl;
+	}
+
+	public void detachProductForHistory() {
+		if (product == null) return;
+		historicalProductId = product.getProductId();
+		historicalProductName = product.getProductName();
+		historicalSku = product.getSku();
+		historicalImageUrl = product.getImageUrl();
+		product = null;
 	}
 
 	public int getQuantity() {

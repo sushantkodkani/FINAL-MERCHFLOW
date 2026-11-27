@@ -17,14 +17,23 @@ import com.example.ecommercebackend.repository.ProductRepository;
 import com.example.ecommercebackend.repository.SalesOrderRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,9 +68,94 @@ public class SalesOrderService {
 		return taxRate;
 	}
 
+	private List<OrderStatus> parseStatuses(List<String> statuses) {
+		if (statuses == null || statuses.isEmpty()) return List.of();
+		try {
+			return statuses.stream()
+					.filter(status -> status != null && !status.isBlank())
+					.map(status -> OrderStatus.valueOf(status.trim().toUpperCase(Locale.ROOT)))
+					.distinct()
+					.toList();
+		} catch (IllegalArgumentException exception) {
+			throw new BadRequestException("Order status must be PENDING, CONFIRMED, FULFILLED, or CANCELLED");
+		}
+	}
+
+	private String escapeLike(String value) {
+		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+	}
+
 	@Transactional(readOnly = true)
 	public List<SalesOrderResponse> findAll() {
-		return orders.findAll().stream().map(this::toResponse).toList();
+		return orders.findAll(Sort.by(Sort.Direction.DESC, "orderDate")).stream().map(this::toResponse).toList();
+	}
+
+	@Transactional(readOnly = true)
+	public long count() {
+		return orders.count();
+	}
+
+	@Transactional(readOnly = true)
+	public List<SalesOrderResponse> search(
+			List<String> statuses,
+			List<Long> customerIds,
+			LocalDate fromDate,
+			LocalDate tillDate,
+			String searchField,
+			String searchQuery) {
+		if (fromDate != null && tillDate != null && fromDate.isAfter(tillDate)) {
+			throw new BadRequestException("Orders From date must be on or before Orders Till date");
+		}
+
+		List<OrderStatus> parsedStatuses = parseStatuses(statuses);
+		List<Long> selectedCustomerIds = customerIds == null
+				? List.of()
+				: customerIds.stream().filter(id -> id != null && id > 0).distinct().toList();
+		String query = searchQuery == null ? "" : searchQuery.trim();
+		String requestedSearchField = searchField == null ? "" : searchField.trim();
+		String normalizedSearchField = !query.isEmpty() && requestedSearchField.isEmpty()
+				? "orderNumber"
+				: requestedSearchField;
+		if (!query.isEmpty() && !List.of("orderNumber", "customerCode", "customerName")
+				.contains(normalizedSearchField)) {
+			throw new BadRequestException("Search field must be orderNumber, customerCode, or customerName");
+		}
+
+		Specification<SalesOrder> specification = (root, criteriaQuery, criteriaBuilder) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			if (!parsedStatuses.isEmpty()) {
+				predicates.add(root.get("orderStatus").in(parsedStatuses));
+			}
+			if (!selectedCustomerIds.isEmpty()) {
+				predicates.add(root.get("customer").get("customerId").in(selectedCustomerIds));
+			}
+			if (fromDate != null) {
+				predicates.add(criteriaBuilder.greaterThanOrEqualTo(
+						root.get("orderDate"), fromDate.atStartOfDay()));
+			}
+			if (tillDate != null) {
+				predicates.add(criteriaBuilder.lessThanOrEqualTo(
+						root.get("orderDate"), tillDate.atTime(LocalTime.MAX)));
+			}
+			if (!query.isEmpty()) {
+				String pattern = "%" + escapeLike(query).toLowerCase(Locale.ROOT) + "%";
+				if ("orderNumber".equals(normalizedSearchField)) {
+					predicates.add(criteriaBuilder.like(
+							criteriaBuilder.lower(root.get("orderNumber")), pattern, '\\'));
+				} else {
+					Join<SalesOrder, ?> customer = root.join("customer", JoinType.INNER);
+					String customerProperty = "customerCode".equals(normalizedSearchField) ? "customerCode" : "fullName";
+					predicates.add(criteriaBuilder.like(
+							criteriaBuilder.lower(customer.get(customerProperty)), pattern, '\\'));
+				}
+			}
+			return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+		};
+
+		return orders.findAll(specification, Sort.by(Sort.Direction.DESC, "orderDate"))
+				.stream()
+				.map(this::toResponse)
+				.toList();
 	}
 
 	@Transactional(readOnly = true)
@@ -204,8 +298,8 @@ public class SalesOrderService {
 
 	private OrderItemResponse toItemResponse(OrderItem item) {
 		return new OrderItemResponse(item.getOrderItemId(), item.getSalesOrder().getOrderId(),
-				item.getProduct().getProductId(), item.getProduct().getProductName(), item.getProduct().getSku(),
-				item.getProduct().getImageUrl(), item.getQuantity(), item.getUnitPrice(), item.getLineTotal());
+				item.getProductId(), item.getProductName(), item.getSku(), item.getImageUrl(),
+				item.getQuantity(), item.getUnitPrice(), item.getLineTotal());
 	}
 
 	private String generateOrderNumber() {

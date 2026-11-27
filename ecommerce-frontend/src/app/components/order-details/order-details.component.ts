@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin, of, switchMap } from 'rxjs';
@@ -73,18 +74,24 @@ export class OrderDetailsComponent implements OnInit {
     this.saving = true;
     this.error = '';
     this.notice = '';
-    this.orders.update(this.order.orderId, { orderStatus: requestedStatus }).subscribe({
+    this.orders.updateStatus(this.order.orderId, requestedStatus).subscribe({
       next: (updated) => {
-        this.order = { ...this.order!, ...updated, orderStatus: requestedStatus };
+        this.order = { ...this.order!, ...updated };
         this.pendingStatusChange = null;
         this.saving = false;
-        this.notice = 'Order status updated.';
+        this.notice = `Order status updated to ${updated.orderStatus.toLowerCase()}.`;
         this.changeDetector.markForCheck();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.pendingStatusChange = null;
         this.saving = false;
-        this.error = 'Could not update order status. The backend may reject this status transition.';
+        if (error instanceof HttpErrorResponse) {
+          console.error(`Order status update failed (HTTP ${error.status}): ${error.error?.message ?? error.message}`, error);
+          this.error = error.error?.message ?? `Could not update order status (HTTP ${error.status}). Check the current status and available stock.`;
+        } else {
+          console.error('Order status update failed:', error);
+          this.error = 'Could not update order status. Check the backend connection and try again.';
+        }
         this.changeDetector.markForCheck();
       },
     });

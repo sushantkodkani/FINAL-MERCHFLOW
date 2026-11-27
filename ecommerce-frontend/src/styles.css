@@ -570,13 +570,14 @@ button, a, input, select, textarea { font: inherit; }
 #app-shell .page-content .orders-status-options label.selected { border-color: #ead2d2; background: #fff7f7; }
 #app-shell .page-content .orders-status-options label .status-badge { padding: 4px 8px; font-size: 8px; }
 #app-shell .page-content .customer-quick-list { display: grid; max-height: 135px; overflow: auto; border: 1px solid #e4d5c6; border-radius: 5px; }
-#app-shell .page-content .customer-quick-list button { display: flex; min-height: 29px; align-items: center; justify-content: space-between; gap: 7px; padding: 5px 8px; border: 0; border-bottom: 1px solid #f0e9e2; background: #fff; color: #49382d; font-size: 9px; text-align: left; }
-#app-shell .page-content .customer-quick-list button:last-child { border-bottom: 0; }
-#app-shell .page-content .customer-quick-list button:hover { background: #fbf9f6; }
-#app-shell .page-content .customer-quick-list button.selected { background: #f5efeb; color: #8b0000; font-weight: 650; }
-#app-shell .page-content .customer-quick-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#app-shell .page-content .customer-quick-list button strong { color: #1a0f0a; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 8px; }
-#app-shell .page-content .customer-quick-list button i { flex: 0 0 auto; color: #8b0000; }
+#app-shell .page-content .customer-quick-list label { display: flex; min-height: 29px; align-items: center; gap: 7px; padding: 5px 8px; border-bottom: 1px solid #f0e9e2; background: #fff; color: #49382d; font-size: 9px; cursor: pointer; }
+#app-shell .page-content .customer-quick-list label:last-child { border-bottom: 0; }
+#app-shell .page-content .customer-quick-list label:hover { background: #fbf9f6; }
+#app-shell .page-content .customer-quick-list label.selected { background: #f5efeb; color: #8b0000; font-weight: 650; }
+#app-shell .page-content .customer-quick-list label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app-shell .page-content .customer-quick-list label strong { color: #1a0f0a; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 8px; }
+#app-shell .page-content .customer-quick-list input { width: 14px; height: 14px; flex: 0 0 auto; accent-color: #8b0000; }
+#app-shell .page-content .orders-filter-title small { margin-left: auto; color: #76675c; font-size: 8px; font-weight: 500; }
 #app-shell .page-content .field-search-cell { gap: 9px; }
 #app-shell .page-content .field-search-cell .orders-filter-title i { color: #8b0000; }
 #app-shell .page-content .order-filter-actions { justify-content: center; gap: 7px; }
@@ -744,6 +745,125 @@ button, a, input, select, textarea { font: inherit; }
 #app-shell .page-content .category-card-title i { flex: 0 0 auto; padding-top: 2px; color: #8b0000; font-size: 12px; }
 #app-shell .page-content .category-card-title:hover span { color: #8b0000; }
 #app-shell .page-content .category-description { display: -webkit-box; min-height: 35px; overflow: hidden; margin: 0 0 13px; color: #6a5a4e; font-size: 9px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+body:has(.orders-status-dialog-host) { overflow: hidden; }
+body:has(.order-detail-status-dialog-host) { overflow: hidden; }
+#app-shell .page-content .orders-status-dialog-host:not(.order-detail-status-dialog-host) .modal-backdrop-custom {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 16px;
+  background: rgba(26, 15, 10, .55);
+  backdrop-filter: blur(2px);
+}
+#app-shell .page-content .order-detail-status-dialog-host .modal-backdrop-custom {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+#app-shell .page-content .orders-status-dialog-host .confirmation-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid #e3d6c8;
+  border-radius: 16px;
+  background: #faf8f5;
+  box-shadow: 0 20px 48px rgba(26, 15, 10, .25);
+  animation: orders-status-modal-enter 150ms ease-out both;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid #e3d6c8;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-head .eyebrow {
+  margin-bottom: 6px;
+  color: #76675c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-head h2 {
+  margin: 0;
+  color: #332820;
+  font-size: 19px;
+  font-weight: 700;
+}
+#app-shell .page-content .orders-status-dialog-host .close-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #decfc0;
+  border-radius: 50%;
+  background: #efe6dc;
+  color: #4a3b32;
+}
+#app-shell .page-content .orders-status-dialog-host .delete-confirm {
+  padding: 18px 24px 24px;
+}
+#app-shell .page-content .orders-status-dialog-host .delete-confirm p {
+  margin: 0 0 10px;
+  color: #4a3b32;
+  font-size: 13px;
+  line-height: 1.6;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e3d6c8;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions .btn {
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 650;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions .btn-light {
+  border: 1px solid #decfc0;
+  background: #efe6dc;
+  color: #4a3b32;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions .btn-light:hover {
+  background: #e6d9cc;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions .btn:not(.btn-light) {
+  border-color: #4a3b32;
+  background: #4a3b32;
+  color: #faf8f5;
+}
+#app-shell .page-content .orders-status-dialog-host .modal-actions .btn:not(.btn-light):hover {
+  border-color: #59463b;
+  background: #59463b;
+}
+@keyframes orders-status-modal-enter {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app-shell .page-content .orders-status-dialog-host .confirmation-modal { animation: none; }
+}
 #app-shell .page-content .category-products-section { flex: 1; padding: 11px 0 12px; border-top: 1px solid #f0e9e2; }
 #app-shell .page-content .category-products-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
 #app-shell .page-content .category-products-heading strong { color: #49382d; font-size: 9px; font-weight: 700; }
@@ -830,9 +950,9 @@ button, a, input, select, textarea { font: inherit; }
 #app-shell .page-content .customer-notification-link:hover { border-color: #8b0000; color: #8b0000; }
 #app-shell .page-content .customer-add-button { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; padding: 0 12px; border-color: #8b0000; border-radius: 20px; background: #8b0000; color: #fff; font-size: 9px; font-weight: 650; white-space: nowrap; }
 #app-shell .page-content .customer-add-button:hover { border-color: #730000; background: #730000; }
-#app-shell .page-content .customer-directory-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: calc(100vh - 265px); min-height: 500px; max-height: 680px; overflow: hidden; border: 1px solid #e4d5c6; border-radius: 19px; background: #fff; box-shadow: 0 9px 28px rgb(42 26 16 / 5%); }
+#app-shell .page-content .customer-directory-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); height: calc(100vh - 265px); min-height: 500px; max-height: 680px; overflow: hidden; border: 1px solid #e4d5c6; border-radius: 19px; background: #fff; box-shadow: 0 9px 28px rgb(42 26 16 / 5%); }
 #app-shell .page-content .customer-directory-layout.inspector-closed { grid-template-columns: minmax(0, 1fr) 70px; }
-#app-shell .page-content .customer-directory-panel { display: flex; min-width: 0; flex-direction: column; background: #f5efeb; }
+#app-shell .page-content .customer-directory-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; background: #f5efeb; }
 #app-shell .page-content .customer-filter-toolbar { display: flex; min-height: 61px; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; border-bottom: 1px solid #e4d5c6; background: #fbf9f6; }
 #app-shell .page-content .customer-filter-pills { display: flex; align-items: center; gap: 6px; }
 #app-shell .page-content .customer-filter-pills button { display: inline-flex; min-height: 31px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #e4d5c6; border-radius: 18px; background: #fff; color: #725e52; font-size: 9px; font-weight: 600; white-space: nowrap; }
@@ -844,7 +964,7 @@ button, a, input, select, textarea { font: inherit; }
 #app-shell .page-content .customer-sort-controls { display: flex; gap: 6px; }
 #app-shell .page-content .customer-sort-controls label { display: flex; align-items: center; gap: 6px; color: #8f7e72; font-size: 8px; white-space: nowrap; }
 #app-shell .page-content .customer-sort-controls .form-select { width: 130px; min-height: 31px; padding: 4px 24px 4px 8px; border-color: #e4d5c6; border-radius: 16px; background-color: #fff; color: #49382d; font-size: 8px; }
-#app-shell .page-content .customer-directory-table-wrap { min-width: 0; flex: 1; overflow: auto; }
+#app-shell .page-content .customer-directory-table-wrap { min-width: 0; min-height: 0; flex: 1; overflow: auto; }
 #app-shell .page-content .customer-directory-table { min-width: 825px; color: #49382d; font-size: 9px; }
 #app-shell .page-content .customer-directory-table thead th { position: sticky; top: 0; z-index: 1; padding: 10px 9px; border-color: #4a3428; background: #2a1a10; color: #fff; font-size: 7px; font-weight: 750; letter-spacing: .55px; white-space: nowrap; }
 #app-shell .page-content .customer-directory-table tbody td { padding: 10px 9px; border-color: #eae1d8; background: #fff; vertical-align: middle; }
@@ -890,7 +1010,7 @@ button, a, input, select, textarea { font: inherit; }
 #app-shell .page-content .customer-row-actions a:hover { border-color: #e4d5c6; background: #fff; color: #8b0000; }
 #app-shell .page-content .customer-row-actions button:disabled { color: #cdbfb2; cursor: not-allowed; }
 #app-shell .page-content .customer-table-footer { display: flex; justify-content: space-between; padding: 9px 14px; border-top: 1px solid #e4d5c6; background: #fbf9f6; color: #8f7e72; font-size: 8px; }
-#app-shell .page-content .customer-inspector { position: relative; display: flex; min-width: 0; flex-direction: column; border-left: 1px solid #e4d5c6; background: #fff; }
+#app-shell .page-content .customer-inspector { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid #e4d5c6; background: #fff; }
 #app-shell .page-content .customer-inspector-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 15px 15px 12px; border-bottom: 1px solid #eee5dc; }
 #app-shell .page-content .customer-inspector-header small { color: #8f7e72; font-size: 7px; font-weight: 750; letter-spacing: .8px; }
 #app-shell .page-content .customer-inspector-header h2 { margin: 3px 0 0; color: #1a0f0a; font-size: 13px; font-weight: 750; }
@@ -962,7 +1082,7 @@ button, a, input, select, textarea { font: inherit; }
   #app-shell .page-content .customer-search-pill { width: auto; flex: 1; }
 }
 @media (max-width: 900px) {
-  #app-shell .page-content .customer-directory-layout { height: auto; min-height: 0; max-height: none; grid-template-columns: minmax(0, 1fr); }
+  #app-shell .page-content .customer-directory-layout { height: auto; min-height: 0; max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   #app-shell .page-content .customer-inspector { min-height: 520px; border-top: 1px solid #e4d5c6; border-left: 0; }
   #app-shell .page-content .customer-directory-layout.inspector-closed { grid-template-columns: minmax(0, 1fr); }
   #app-shell .page-content .customer-directory-layout.inspector-closed .customer-inspector-empty { min-height: 90px; border-top: 1px solid #e4d5c6; }

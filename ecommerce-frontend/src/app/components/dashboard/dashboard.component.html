@@ -50,7 +50,7 @@
     </div>
     <div class="recent-order-list" *ngIf="activeTab === 'orders'">
       <div class="recent-order-row" *ngFor="let order of orders.slice(0, 6); trackBy: trackOrder">
-        <code>{{ order.orderNumber }}</code><span>{{ customerName(order) }}</span><span>{{ order.orderDate | date:'MMM d, y' }}</span><strong>{{ order.grandTotal | currency:'INR':'symbol':'1.2-2' }}</strong><app-status-badge [status]="order.orderStatus"></app-status-badge><a class="details-pill" [routerLink]="['/orders', order.orderId]">Details</a>
+        <code>{{ order.orderNumber }}</code><span>{{ customerName(order) }}</span><span>{{ order.orderDate | date:'MMM d, y' }}</span><strong>{{ order.grandTotal | currency:'INR':'symbol':'1.2-2' }}</strong><app-status-badge [status]="order.orderStatus"></app-status-badge><select class="dashboard-order-status" [ngModel]="order.orderStatus" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="'Change status for ' + order.orderNumber" (ngModelChange)="requestStatusChange(order, $event)"><option *ngFor="let status of orderStatusOptions(order)" [ngValue]="status">{{ statusLabel(status) }}</option></select><a class="details-pill" [routerLink]="['/orders', order.orderId]">Details</a>
       </div>
       <div class="catalogue-empty" *ngIf="!orders.length">No orders have been recorded yet.</div>
     </div>

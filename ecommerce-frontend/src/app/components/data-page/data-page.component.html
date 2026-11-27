@@ -120,23 +120,22 @@
 </ng-container>
 <ng-container *ngIf="kind === 'orders'">
   <section class="orders-filter-panel">
-    <header class="orders-filter-heading"><div><span class="orders-filter-kicker">ORDER SEARCH</span><h2>Filter orders <span class="orders-count-badge">{{ filteredRows.length }} / {{ rows.length }}</span></h2></div><span class="orders-total-label">{{ selectedOrderIds.size }} selected</span></header>
+    <header class="orders-filter-heading"><div><span class="orders-filter-kicker">ORDER SEARCH</span><h2>Filter orders <span class="orders-count-badge">{{ filteredRows.length }} / {{ totalOrdersCount }}</span></h2></div><span class="orders-total-label">{{ selectedOrderIds.size }} selected</span></header>
     <div class="orders-date-grid">
-      <label class="orders-date-field"><span class="filter-label-badge">Orders From / On</span><input type="date" [(ngModel)]="orderFromDate" aria-label="Orders from date"><button type="button" class="quick-date-button" (click)="setToday('from')">Today</button></label>
-      <label class="orders-date-field"><span class="filter-label-badge">Orders Till</span><input type="date" [(ngModel)]="orderTillDate" aria-label="Orders till date"><button type="button" class="quick-date-button" (click)="setToday('till')">Today</button></label>
+      <label class="orders-date-field"><span class="filter-label-badge">Orders From / On</span><input type="date" [(ngModel)]="orderFromDate" (ngModelChange)="onOrderDateChange()" aria-label="Orders from date"><button type="button" class="quick-date-button" (click)="setToday('from')">Today</button></label>
+      <label class="orders-date-field"><span class="filter-label-badge">Orders Till</span><input type="date" [(ngModel)]="orderTillDate" (ngModelChange)="onOrderDateChange()" aria-label="Orders till date"><button type="button" class="quick-date-button" (click)="setToday('till')">Today</button></label>
     </div>
     <div class="orders-filter-matrix">
       <section class="orders-filter-cell status-filter-cell">
-        <label class="orders-filter-title"><input type="checkbox" [checked]="selectedOrderStatuses.size === orderStatuses.length" (change)="setAllOrderStatusSelections($any($event.target).checked)"> Order Status</label>
+        <label class="orders-filter-title"><input #statusMaster type="checkbox" [checked]="allOrderStatusesSelected" [indeterminate]="someOrderStatusesSelected" (change)="setAllOrderStatusSelections(statusMaster.checked)"> Order Status</label>
         <div class="orders-status-options" role="group" aria-label="Filter by order status">
           <label *ngFor="let status of orderStatuses" [class.selected]="selectedOrderStatuses.has(status)"><input type="checkbox" [checked]="selectedOrderStatuses.has(status)" (change)="setOrderStatusSelection(status, $any($event.target).checked)"><app-status-badge [status]="status"></app-status-badge></label>
         </div>
       </section>
       <section class="orders-filter-cell customer-filter-cell">
-        <label class="orders-filter-title"><input type="checkbox" [checked]="!!orderCustomerId" (change)="orderCustomerId = $any($event.target).checked ? (customerRecords[0]?.customerId?.toString() || '') : ''"> Customer filter</label>
-        <div class="customer-quick-list" role="listbox" aria-label="Select a customer">
-          <button type="button" [class.selected]="!orderCustomerId" (click)="orderCustomerId = ''"><span>All Customers</span><i class="bi bi-check2" *ngIf="!orderCustomerId"></i></button>
-          <button type="button" *ngFor="let customer of customerRecords" [class.selected]="orderCustomerId === customer.customerId.toString()" (click)="orderCustomerId = customer.customerId.toString()"><span><strong>{{ customer.customerCode }}</strong> · {{ customer.fullName }}</span><i class="bi bi-check2" *ngIf="orderCustomerId === customer.customerId.toString()"></i></button>
+        <label class="orders-filter-title"><input #customerMaster type="checkbox" [checked]="allOrderCustomersSelected" [indeterminate]="someOrderCustomersSelected" (change)="setAllOrderCustomerSelections(customerMaster.checked)"> Customer filter <small>{{ selectedOrderCustomerIds.size ? selectedOrderCustomerIds.size + ' selected' : 'All customers' }}</small></label>
+        <div class="customer-quick-list" role="group" aria-label="Filter by customer">
+          <label *ngFor="let customer of customerRecords" [class.selected]="isOrderCustomerSelected(customer.customerId)"><input type="checkbox" [checked]="isOrderCustomerSelected(customer.customerId)" (change)="setOrderCustomerSelection(customer.customerId, $any($event.target).checked)"><span><strong>{{ customer.customerCode }}</strong> · {{ customer.fullName }}</span></label>
         </div>
       </section>
       <section class="orders-filter-cell field-search-cell">
@@ -153,7 +152,7 @@
     </div>
   </section>
   <section class="orders-table-panel">
-    <div class="orders-table-toolbar"><div><h2>Order records <span class="orders-count-badge">{{ filteredRows.length }}</span></h2><p>{{ loading ? 'Loading orders…' : 'Showing ' + filteredRows.length + ' of ' + rows.length + ' orders' }}</p></div><span class="orders-selected-count" *ngIf="selectedOrderIds.size">{{ selectedOrderIds.size }} selected</span></div>
+    <div class="orders-table-toolbar"><div><h2>Order records <span class="orders-count-badge">{{ filteredRows.length }}</span></h2><p>{{ loading ? 'Loading orders…' : 'Showing ' + filteredRows.length + ' of ' + totalOrdersCount + ' orders' }}</p></div><span class="orders-selected-count" *ngIf="selectedOrderIds.size">{{ selectedOrderIds.size }} selected</span></div>
     <div class="table-responsive">
       <table class="table orders-admin-table align-middle mb-0">
         <thead><tr><th><input type="checkbox" aria-label="Select all visible orders" [checked]="allVisibleOrdersSelected" (change)="toggleAllOrders($any($event.target).checked)"></th><th>ORDER NUMBER</th><th>CUSTOMER</th><th>ITEMS</th><th>SUBTOTAL + TAX</th><th>GRAND TOTAL</th><th>ORDER DATE</th><th>STATUS</th></tr></thead>
@@ -174,19 +173,21 @@
       </table>
     </div>
   </section>
-  <app-confirmation-dialog
-    [open]="!!pendingOrderStatus"
-    eyebrow="ORDER FULFILMENT"
-    title="Confirm status change"
-    [message]="pendingOrderStatus ? 'Update ' + pendingOrder?.['orderNumber'] + ' to ' + pendingOrderStatus.toLowerCase() + '?' : ''"
-    [details]="orderStatusChangeDetails()"
-    confirmLabel="Confirm change"
-    cancelLabel="Keep current status"
-    [busy]="orderStatusSaving"
-    [destructive]="pendingOrderStatus === 'CANCELLED'"
-    (confirmed)="confirmInlineOrderStatus()"
-    (cancelled)="cancelInlineOrderStatus()">
-  </app-confirmation-dialog>
+  <div class="orders-status-dialog-host" *ngIf="pendingOrderStatus" (window:keydown)="($event.key === 'Escape') && cancelInlineOrderStatus()">
+    <app-confirmation-dialog
+      [open]="!!pendingOrderStatus"
+      eyebrow="ORDER FULFILLMENT"
+      title="Confirm status change"
+      [message]="pendingOrderStatus ? 'Update ' + pendingOrder?.['orderNumber'] + ' to ' + pendingOrderStatus.toLowerCase() + '?' : ''"
+      [details]="orderStatusChangeDetails()"
+      confirmLabel="Confirm change"
+      cancelLabel="Keep current status"
+      [busy]="orderStatusSaving"
+      [destructive]="pendingOrderStatus === 'CANCELLED'"
+      (confirmed)="confirmInlineOrderStatus()"
+      (cancelled)="cancelInlineOrderStatus()">
+    </app-confirmation-dialog>
+  </div>
 </ng-container>
 <div class="catalogue-workspace" [class.products-workspace]="kind === 'products'" [class.filters-collapsed]="kind === 'products' && !filtersExpanded">
   <aside class="catalogue-filters" *ngIf="kind === 'products'" [class.filters-collapsed]="!filtersExpanded">
@@ -279,7 +280,7 @@
             <button type="button" class="icon-action" title="View details" (click)="openView(row)"><i class="bi bi-eye"></i></button>
             <button type="button" class="icon-action" title="Edit" (click)="openEdit(row)"><i class="bi bi-pencil"></i></button>
             <button *ngIf="kind === 'products'" type="button" class="icon-action" [title]="row['active'] ? 'Deactivate product' : 'Activate product'" (click)="openProductActivation(row)"><i class="bi" [ngClass]="row['active'] ? 'bi-toggle-on' : 'bi-toggle-off'"></i></button>
-            <button *ngIf="config.canDelete && kind !== 'products'" type="button" class="icon-action danger-action" title="Delete" (click)="openDelete(row)"><i class="bi bi-trash3"></i></button>
+            <button *ngIf="config.canDelete" type="button" class="icon-action danger-action" title="Delete" [attr.aria-label]="'Delete ' + config.singular" (click)="openDelete(row)"><i class="bi bi-trash3"></i></button>
           </td>
         </tr>
         <tr *ngIf="!loading && !error && !filteredRows.length"><td [attr.colspan]="config.columns.length + 1" class="empty-state">{{ search || filterMode || statusFilter ? 'No ' + config.title.toLowerCase() + ' match the selected filters.' : 'No ' + config.title.toLowerCase() + ' found yet.' }}</td></tr>
@@ -310,6 +311,7 @@
         <div class="catalogue-card-actions">
           <button type="button" class="btn btn-sm btn-light" (click)="openInventoryEdit(row)">Update quantity</button>
           <button type="button" class="btn btn-sm btn-outline-primary" (click)="openEdit(row)">Edit</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="openDelete(row)">Delete</button>
         </div>
       </div>
     </article>
@@ -337,7 +339,8 @@
         <footer class="modal-actions"><button type="button" class="btn btn-light" (click)="closeModal()">Close</button><button type="button" class="btn btn-primary" (click)="selected && openEdit(selected)">Edit details</button></footer>
       </div>
       <div *ngSwitchCase="'delete'" class="delete-confirm">
-        <div class="delete-icon"><i class="bi bi-exclamation-triangle"></i></div><p>{{ kind === 'customers' && selected ? customerDeleteMessage(customerId(selected)) : 'Are you sure you want to delete this ' + config.singular + '? This action cannot be undone. Records in use may not be deletable.' }}</p>
+        <div class="delete-icon"><i class="bi bi-exclamation-triangle"></i></div><p *ngIf="kind === 'products' && selected">Delete <strong>{{ selected['productName'] }}</strong>? This cannot be undone. Products used by pending or confirmed orders cannot be deleted.</p><p *ngIf="kind !== 'products'">{{ kind === 'customers' && selected ? customerDeleteMessage(customerId(selected)) : 'Are you sure you want to delete this ' + config.singular + '? This action cannot be undone. Records in use may not be deletable.' }}</p>
+        <p class="validation-message" *ngIf="deleteError" role="alert">{{ deleteError }}</p>
         <footer class="modal-actions"><button type="button" class="btn btn-light" (click)="closeModal()">Keep it</button><button type="button" class="btn btn-danger" [disabled]="saving" (click)="deleteSelected()">{{ saving ? 'Deleting…' : 'Delete ' + config.singular }}</button></footer>
       </div>
       <div *ngSwitchCase="'deactivate'" class="delete-confirm">

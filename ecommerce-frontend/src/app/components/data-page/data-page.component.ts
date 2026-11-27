@@ -1,14 +1,15 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormControl, FormRecord, Validators } from '@angular/forms';
-import { forkJoin, Observable, of, switchMap } from 'rxjs';
+import { catchError, forkJoin, Observable, of, switchMap } from 'rxjs';
 import { Category } from '../../models/category.model';
 import { Customer } from '../../models/customer.model';
 import { Product } from '../../models/product.model';
 import { SalesOrder, OrderStatus } from '../../models/order.model';
 import { CategoryService } from '../../services/category.service';
 import { CustomerService } from '../../services/customer.service';
-import { OrderService } from '../../services/order.service';
+import { OrderSearchFilters, OrderService } from '../../services/order.service';
 import { ProductService } from '../../services/product.service';
 import { resolveSampleStudioPhoto } from '../../utils/product-image-resolver';
 
@@ -61,6 +62,7 @@ export class DataPageComponent implements OnInit {
   loading = true;
   saving = false;
   error = '';
+  deleteError = '';
   notice = '';
   modalOpen = false;
   modalMode: 'create' | 'edit' | 'view' | 'delete' | 'deactivate' | 'activate' = 'view';
@@ -68,6 +70,7 @@ export class DataPageComponent implements OnInit {
   orderStatuses: OrderStatus[] = ['PENDING', 'CONFIRMED', 'FULFILLED', 'CANCELLED'];
   private createOnLoadRequested = false;
   private editOnLoadRequested: number | null = null;
+  private deleteOnLoadRequested: number | null = null;
   filterMode = '';
   statusFilter = '';
   focusedCategoryId: number | null = null;
@@ -78,16 +81,12 @@ export class DataPageComponent implements OnInit {
   customerCodeDuplicate = false;
   orderSearchField: 'orderNumber' | 'customerCode' | 'customerName' = 'orderNumber';
   orderSearchText = '';
-  appliedOrderSearchText = '';
   orderFromDate = '';
   orderTillDate = '';
-  appliedOrderFromDate = '';
-  appliedOrderTillDate = '';
-  orderCustomerId = '';
-  appliedOrderCustomerId = '';
+  readonly selectedOrderCustomerIds = new Set<number>();
   readonly selectedOrderStatuses = new Set<OrderStatus>();
-  private readonly appliedOrderStatuses = new Set<OrderStatus>();
   readonly selectedOrderIds = new Set<number>();
+  totalOrdersCount = 0;
   pendingOrderStatus: OrderStatus | null = null;
   pendingOrder: AdminRecord | null = null;
   orderStatusSaving = false;
@@ -109,6 +108,8 @@ export class DataPageComponent implements OnInit {
   imageFile: File | null = null;
   previewImageUrl = '';
   private previewObjectUrl = '';
+  private orderSearchRequestId = 0;
+  private syncingOrderQueryParams = false;
 
   private readonly configs: Record<EntityKind, EntityConfig> = {
     categories: {
@@ -144,7 +145,7 @@ export class DataPageComponent implements OnInit {
         { key: 'active', label: 'Active product', kind: 'checkbox' },
       ],
       canCreate: true,
-      canDelete: false,
+      canDelete: true,
     },
     customers: {
       title: 'Customers',
@@ -192,26 +193,35 @@ export class DataPageComponent implements OnInit {
       this.filterMode = params.get('filter') ?? '';
       this.statusFilter = params.get('status') ?? '';
       this.search = params.get('search') ?? '';
+      const requestedStatuses = params.getAll('statuses');
+      const statusValues = requestedStatuses.length ? requestedStatuses : (params.get('status') ?? '').split(',');
       this.selectedOrderStatuses.clear();
-      this.appliedOrderStatuses.clear();
-      this.statusFilter.split(',').filter(Boolean).forEach((value) => {
-        if (this.orderStatuses.includes(value as OrderStatus)) {
-          this.selectedOrderStatuses.add(value as OrderStatus);
-          this.appliedOrderStatuses.add(value as OrderStatus);
-        }
+      statusValues.filter(Boolean).forEach((value) => {
+        const status = value.toUpperCase() as OrderStatus;
+        if (this.orderStatuses.includes(status)) this.selectedOrderStatuses.add(status);
       });
-      this.orderSearchText = params.get('search') ?? '';
-      this.appliedOrderSearchText = this.orderSearchText;
+      this.selectedOrderCustomerIds.clear();
+      params.getAll('customerIds').forEach((value) => {
+        const id = Number(value);
+        if (Number.isInteger(id) && id > 0) this.selectedOrderCustomerIds.add(id);
+      });
+      this.orderFromDate = params.get('fromDate') ?? '';
+      this.orderTillDate = params.get('tillDate') ?? '';
+      this.orderSearchText = params.get('searchQuery') ?? params.get('search') ?? '';
       const searchField = params.get('searchField');
       this.orderSearchField = searchField === 'customerCode' || searchField === 'customerName' ? searchField : 'orderNumber';
       const editId = Number(params.get('edit'));
       this.editOnLoadRequested = Number.isInteger(editId) && editId > 0 ? editId : null;
+      const deleteId = Number(params.get('delete'));
+      this.deleteOnLoadRequested = Number.isInteger(deleteId) && deleteId > 0 ? deleteId : null;
       if (this.config) this.applySearch();
+      if (this.kind === 'orders' && !this.syncingOrderQueryParams) this.fetchOrders();
       if (params.get('create') === '1') {
         this.createOnLoadRequested = true;
         this.openRequestedCreate();
       }
       this.openRequestedEdit();
+      this.openRequestedDelete();
     });
     this.route.data.subscribe((data) => {
       const kind = data['kind'] as EntityKind;
@@ -225,11 +235,33 @@ export class DataPageComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.error = '';
+    const orderRows = this.kind === 'orders'
+      ? this.orders.getOrders(this.orderFilterParams()).pipe(catchError((error: unknown) => {
+        this.reportRequestError('Load filtered orders', error);
+        this.error = 'Unable to load orders. Check the backend connection and try again.';
+        return of([] as SalesOrder[]);
+      }))
+      : this.list();
+    const allOrders = this.kind === 'orders'
+      ? this.orders.getOrders().pipe(catchError((error: unknown) => {
+        this.reportRequestError('Load order count', error);
+        this.error = 'Unable to load the total order count. Check the backend connection and try again.';
+        return of([] as SalesOrder[]);
+      }))
+      : of([] as SalesOrder[]);
+    const customers = this.kind === 'orders'
+      ? this.customers.getCustomers().pipe(catchError((error: unknown) => {
+        this.reportRequestError('Load order customers', error);
+        this.error = 'Orders loaded, but the customer filter could not be loaded. Retry to try again.';
+        return of([] as Customer[]);
+      }))
+      : of([] as Customer[]);
     forkJoin({
-      rows: this.list(),
+      rows: orderRows,
+      allOrders,
       categories: this.kind === 'products' || this.kind === 'categories' ? this.categories.getAll() : of([] as Category[]),
       products: this.kind === 'categories' ? this.products.getAll() : of([] as Product[]),
-      customers: this.kind === 'orders' ? this.customers.getAll() : of([] as Customer[]),
+      customers,
       customerOrders: this.kind === 'customers' ? this.orders.getAll() : of([] as SalesOrder[]),
     }).subscribe({
       next: (result) => {
@@ -237,6 +269,7 @@ export class DataPageComponent implements OnInit {
         this.categoryProducts = result.products;
         this.customerRecords = result.customers;
         this.customerOrders = result.customerOrders;
+        if (this.kind === 'orders') this.totalOrdersCount = result.allOrders.length;
         this.rows = result.rows.map((row) => this.normalize(row));
         this.applySearch();
         if (this.kind === 'customers' && !this.rows.some((row) => Number(row['customerId']) === this.selectedCustomerId)) {
@@ -245,38 +278,38 @@ export class DataPageComponent implements OnInit {
         this.loading = false;
         this.openRequestedCreate();
         this.openRequestedEdit();
+        this.openRequestedDelete();
         this.changeDetector.markForCheck();
       },
-      error: () => {
-        this.error = `Unable to load ${this.config.title.toLowerCase()}. Check the backend connection and try again.`;
+      error: (error: unknown) => {
+        this.reportRequestError(`Load ${this.config.title.toLowerCase()}`, error);
+        this.error = this.kind === 'orders' && this.orders.errorMessage
+          ? this.orders.errorMessage
+          : `Unable to load ${this.config.title.toLowerCase()}. Check the backend connection and try again.`;
         this.loading = false;
         this.changeDetector.markForCheck();
       },
     });
   }
 
+  private reportRequestError(operation: string, error: unknown): void {
+    if (error instanceof HttpErrorResponse) {
+      const backendMessage = error.error?.message ?? error.message;
+      console.error(`${operation} failed (HTTP ${error.status}): ${backendMessage}`, error);
+      return;
+    }
+    console.error(`${operation} failed:`, error);
+  }
+
   applySearch(): void {
+    if (this.kind === 'orders') {
+      this.filteredRows = this.rows;
+      return;
+    }
     const query = this.search.trim().toLowerCase();
     const filtered = this.rows.filter((row) => {
       if (this.kind !== 'orders' && this.statusFilter && String(row['orderStatus'] ?? '') !== this.statusFilter) return false;
       if (this.kind === 'customers' && this.filterMode === 'with-orders' && !this.customerOrderCount(Number(row['customerId']))) return false;
-      if (this.kind === 'orders') {
-        const orderStatus = String(row['orderStatus'] ?? '') as OrderStatus;
-        if (this.appliedOrderStatuses.size && !this.appliedOrderStatuses.has(orderStatus)) return false;
-        const orderDate = String(row['orderDate'] ?? '').slice(0, 10);
-        if (this.appliedOrderFromDate && orderDate < this.appliedOrderFromDate) return false;
-        if (this.appliedOrderTillDate && orderDate > this.appliedOrderTillDate) return false;
-        if (this.appliedOrderCustomerId && Number(row['customerId']) !== Number(this.appliedOrderCustomerId)) return false;
-        if (this.appliedOrderSearchText) {
-          const customer = this.customerForOrder(row);
-          const value = this.orderSearchField === 'orderNumber'
-            ? String(row['orderNumber'] ?? '')
-            : this.orderSearchField === 'customerCode'
-              ? String(customer?.customerCode ?? '')
-              : String(customer?.fullName ?? row['customerName'] ?? '');
-          if (!value.toLowerCase().includes(this.appliedOrderSearchText.toLowerCase())) return false;
-        }
-      }
       if (this.filterMode === 'low-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? Infinity) > 5)) return false;
       if (this.filterMode === 'out-of-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? 0) > 0)) return false;
       if (this.filterMode === 'active' && row['active'] !== true) return false;
@@ -530,54 +563,64 @@ export class DataPageComponent implements OnInit {
   setOrderStatusSelection(status: OrderStatus, checked: boolean): void {
     if (checked) this.selectedOrderStatuses.add(status);
     else this.selectedOrderStatuses.delete(status);
+    this.applyOrderFilters();
   }
 
   setAllOrderStatusSelections(checked: boolean): void {
     this.selectedOrderStatuses.clear();
     if (checked) this.orderStatuses.forEach((status) => this.selectedOrderStatuses.add(status));
+    this.applyOrderFilters();
+  }
+
+  get allOrderStatusesSelected(): boolean {
+    return this.selectedOrderStatuses.size === this.orderStatuses.length;
+  }
+
+  get someOrderStatusesSelected(): boolean {
+    return this.selectedOrderStatuses.size > 0 && !this.allOrderStatusesSelected;
+  }
+
+  setOrderCustomerSelection(customerId: number, checked: boolean): void {
+    if (checked) this.selectedOrderCustomerIds.add(customerId);
+    else this.selectedOrderCustomerIds.delete(customerId);
+    this.applyOrderFilters();
+  }
+
+  setAllOrderCustomerSelections(checked: boolean): void {
+    this.selectedOrderCustomerIds.clear();
+    if (checked) this.customerRecords.forEach((customer) => this.selectedOrderCustomerIds.add(customer.customerId));
+    this.applyOrderFilters();
+  }
+
+  isOrderCustomerSelected(customerId: number): boolean {
+    return this.selectedOrderCustomerIds.has(customerId);
+  }
+
+  get allOrderCustomersSelected(): boolean {
+    return this.customerRecords.length > 0 && this.selectedOrderCustomerIds.size === this.customerRecords.length;
+  }
+
+  get someOrderCustomersSelected(): boolean {
+    return this.selectedOrderCustomerIds.size > 0 && !this.allOrderCustomersSelected;
+  }
+
+  onOrderDateChange(): void {
+    this.applyOrderFilters();
   }
 
   searchOrders(): void {
-    this.appliedOrderStatuses.clear();
-    this.selectedOrderStatuses.forEach((status) => this.appliedOrderStatuses.add(status));
-    this.appliedOrderFromDate = this.orderFromDate;
-    this.appliedOrderTillDate = this.orderTillDate;
-    this.appliedOrderCustomerId = this.orderCustomerId;
-    this.appliedOrderSearchText = this.orderSearchText.trim();
-    this.statusFilter = '';
-    this.applySearch();
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: {
-        status: this.appliedOrderStatuses.size ? [...this.appliedOrderStatuses].join(',') : null,
-        search: this.appliedOrderSearchText || null,
-        searchField: this.appliedOrderSearchText ? this.orderSearchField : null,
-      },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.applyOrderFilters();
   }
 
   resetOrderFilters(): void {
     this.selectedOrderStatuses.clear();
-    this.appliedOrderStatuses.clear();
+    this.selectedOrderCustomerIds.clear();
     this.orderFromDate = '';
     this.orderTillDate = '';
-    this.appliedOrderFromDate = '';
-    this.appliedOrderTillDate = '';
-    this.orderCustomerId = '';
-    this.appliedOrderCustomerId = '';
     this.orderSearchText = '';
-    this.appliedOrderSearchText = '';
     this.orderSearchField = 'orderNumber';
     this.statusFilter = '';
-    this.applySearch();
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { status: null, search: null, searchField: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.applyOrderFilters();
   }
 
   setToday(target: 'from' | 'till'): void {
@@ -585,6 +628,65 @@ export class DataPageComponent implements OnInit {
     const value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     if (target === 'from') this.orderFromDate = value;
     else this.orderTillDate = value;
+    this.applyOrderFilters();
+  }
+
+  private orderFilterParams(): OrderSearchFilters {
+    return {
+      statuses: [...this.selectedOrderStatuses],
+      customerIds: [...this.selectedOrderCustomerIds],
+      fromDate: this.orderFromDate,
+      tillDate: this.orderTillDate,
+      searchField: this.orderSearchField,
+      searchQuery: this.orderSearchText.trim(),
+    };
+  }
+
+  private fetchOrders(): void {
+    const requestId = ++this.orderSearchRequestId;
+    this.loading = true;
+    this.error = '';
+    this.orders.getOrders(this.orderFilterParams()).subscribe({
+      next: (orders) => {
+        if (requestId !== this.orderSearchRequestId) return;
+        this.rows = orders.map((order) => this.normalize(order));
+        this.filteredRows = this.rows;
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        if (requestId !== this.orderSearchRequestId) return;
+        this.rows = [];
+        this.filteredRows = [];
+        this.reportRequestError('Filter orders', error);
+        this.error = this.orders.errorMessage || 'Unable to load orders from the backend. Check the connection and try again.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private applyOrderFilters(): void {
+    if (this.kind !== 'orders') return;
+    this.fetchOrders();
+    this.syncingOrderQueryParams = true;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        status: null,
+        search: null,
+        statuses: this.selectedOrderStatuses.size ? [...this.selectedOrderStatuses] : null,
+        customerIds: this.selectedOrderCustomerIds.size ? [...this.selectedOrderCustomerIds] : null,
+        fromDate: this.orderFromDate || null,
+        tillDate: this.orderTillDate || null,
+        searchField: this.orderSearchText.trim() ? this.orderSearchField : null,
+        searchQuery: this.orderSearchText.trim() || null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    }).then(() => {
+      this.syncingOrderQueryParams = false;
+    });
   }
 
   customerForOrder(row: AdminRecord): Customer | null {
@@ -643,25 +745,31 @@ export class DataPageComponent implements OnInit {
     const status = this.pendingOrderStatus;
     this.orderStatusSaving = true;
     this.error = '';
-    this.orders.update(id, { orderStatus: status }).subscribe({
+    this.orders.updateStatus(id, status).subscribe({
       next: (updated) => {
-        const index = this.rows.findIndex((row) => Number(row['orderId']) === id);
-        if (index >= 0) this.rows[index] = { ...this.rows[index], ...updated, orderStatus: status };
         this.pendingOrder = null;
         this.pendingOrderStatus = null;
         this.orderStatusSaving = false;
-        this.notice = `Order ${String(updated['orderNumber'] ?? this.rows[index]?.['orderNumber'] ?? '')} updated to ${status.toLowerCase()}.`;
-        this.applySearch();
+        this.notice = `Order ${updated.orderNumber} updated to ${updated.orderStatus.toLowerCase()}.`;
+        this.fetchOrders();
         this.changeDetector.markForCheck();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.pendingOrder = null;
         this.pendingOrderStatus = null;
         this.orderStatusSaving = false;
-        this.error = 'Could not update order status. The backend may reject this status transition.';
+        this.reportRequestError('Update order status', error);
+        this.error = this.requestErrorMessage(error, 'Could not update order status. The backend may reject this status transition.');
         this.changeDetector.markForCheck();
       },
     });
+  }
+
+  private requestErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      return error.error?.message ?? `${fallback} (HTTP ${error.status}).`;
+    }
+    return fallback;
   }
 
   cancelInlineOrderStatus(): void {
@@ -723,9 +831,17 @@ export class DataPageComponent implements OnInit {
       this.error = this.customerDeleteMessage(Number(row['customerId']));
       return;
     }
+    this.deleteError = '';
     this.selected = row;
     this.modalMode = 'delete';
     this.modalOpen = true;
+    if (this.kind === 'products') {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { delete: Number(row[this.config.idKey]) },
+        queryParamsHandling: 'merge',
+      });
+    }
   }
 
   openProductActivation(row: AdminRecord): void {
@@ -735,8 +851,17 @@ export class DataPageComponent implements OnInit {
   }
 
   closeModal(): void {
+    if (this.kind === 'products' && this.modalMode === 'delete') {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { delete: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     this.modalOpen = false;
     this.selected = null;
+    this.deleteError = '';
     this.copyShippingFromBilling = false;
     this.customerCodeDuplicate = false;
     this.imageFile = null;
@@ -839,10 +964,13 @@ export class DataPageComponent implements OnInit {
         this.load();
         this.changeDetector.markForCheck();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving = false;
-        this.error = `Could not delete this ${this.config.singular}. It may be referenced by existing records.`;
-        this.closeModal();
+        this.reportRequestError(`Delete ${this.config.singular}`, error);
+        this.deleteError = this.requestErrorMessage(
+          error,
+          `Could not delete this ${this.config.singular}. It may be referenced by existing records.`,
+        );
         this.changeDetector.markForCheck();
       },
     });
@@ -1014,7 +1142,7 @@ export class DataPageComponent implements OnInit {
       case 'customers': return this.customers.update(id, payload as Partial<Customer>);
       case 'orders': {
         const orderStatus = payload['orderStatus'] as OrderStatus;
-        return this.orders.update(id, { orderStatus } as Partial<SalesOrder>);
+        return this.orders.updateStatus(id, orderStatus);
       }
     }
   }
@@ -1078,5 +1206,13 @@ export class DataPageComponent implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  private openRequestedDelete(): void {
+    if (this.deleteOnLoadRequested === null || this.kind !== 'products' || this.loading || this.error) return;
+    const row = this.rows.find((item) => Number(item[this.config.idKey]) === this.deleteOnLoadRequested);
+    if (!row) return;
+    this.deleteOnLoadRequested = null;
+    this.openDelete(row);
   }
 }

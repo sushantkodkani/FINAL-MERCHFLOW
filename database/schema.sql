@@ -63,7 +63,11 @@ CREATE TABLE IF NOT EXISTS sales_orders (
 CREATE TABLE IF NOT EXISTS order_items (
   order_item_id BIGINT NOT NULL AUTO_INCREMENT,
   order_id BIGINT NOT NULL,
-  product_id BIGINT NOT NULL,
+  product_id BIGINT NULL,
+  historical_product_id BIGINT NULL,
+  historical_product_name VARCHAR(150) NULL,
+  historical_sku VARCHAR(50) NULL,
+  historical_image_url VARCHAR(500) NULL,
   quantity INT NOT NULL,
   unit_price DECIMAL(12,2) NOT NULL,
   line_total DECIMAL(12,2) NOT NULL,
@@ -77,3 +81,6 @@ CREATE TABLE IF NOT EXISTS order_items (
   CONSTRAINT chk_order_items_unit_price CHECK (unit_price > 0),
   CONSTRAINT chk_order_items_line_total CHECK (line_total >= 0)
 ) ENGINE=InnoDB;
+
+ALTER TABLE order_items
+  MODIFY COLUMN product_id BIGINT NULL;

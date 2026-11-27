@@ -9,7 +9,12 @@ import { Customer } from './models/customer.model';
 import { Product } from './models/product.model';
 import { OrderStatus, SalesOrder } from './models/order.model';
 
-interface GlobalSearchResult { label: string; detail: string; route: string; }
+interface GlobalSearchResult {
+  label: string;
+  detail: string;
+  route: string;
+  queryParams?: Record<string, string>;
+}
 @Component({
   selector: 'app-root',
   standalone: false,
@@ -87,13 +92,27 @@ export class App {
   updateSearch(value: string): void {
     this.searchTerm = value;
     const query = value.trim().toLowerCase();
+    const productSearch = value.trim();
     this.searchResults = query ? [
       ...this.orders.filter((order) => order.orderNumber.toLowerCase().includes(query))
         .map((order) => ({ label: order.orderNumber, detail: 'Sales order', route: `/orders/${order.orderId}` })),
-      ...this.products.filter((product) => product.sku.toLowerCase().includes(query))
-        .map((product) => ({ label: product.sku, detail: `${product.productName} · Product`, route: `/products?search=${encodeURIComponent(product.sku)}` })),
+      ...this.products.filter((product) =>
+        product.sku.toLowerCase().includes(query)
+        || product.productName.toLowerCase().includes(query)
+        || (product.description ?? '').toLowerCase().includes(query),
+      ).map((product) => ({
+        label: product.sku,
+        detail: `${product.productName} · Product`,
+        route: '/products',
+        queryParams: { search: productSearch },
+      })),
       ...this.customers.filter((customer) => customer.customerCode.toLowerCase().includes(query))
-        .map((customer) => ({ label: customer.customerCode, detail: `${customer.fullName} · Customer`, route: `/customers?search=${encodeURIComponent(customer.customerCode)}` })),
+        .map((customer) => ({
+          label: customer.customerCode,
+          detail: `${customer.fullName} · Customer`,
+          route: '/customers',
+          queryParams: { search: customer.customerCode },
+        })),
     ].slice(0, 8) : [];
     this.searchOpen = !!query;
   }

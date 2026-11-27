@@ -82,6 +82,13 @@ public class ProductController {
 	}
 
 	@DeleteMapping("/{id}")
+	@Operation(summary = "Delete a product",
+			description = "Products referenced only by cancelled or fulfilled orders can be deleted; their order lines retain product snapshots. A product referenced by a pending or confirmed order cannot be deleted because the order still needs the product for inventory processing.")
+	@ApiResponses({
+			@ApiResponse(responseCode = "204", description = "Product deleted"),
+			@ApiResponse(responseCode = "404", description = "No product exists with the supplied productId"),
+			@ApiResponse(responseCode = "409", description = "The product is referenced by a pending or confirmed order; cancel a pending order or complete a confirmed order first")
+	})
 	public ResponseEntity<Void> delete(@PathVariable Long id) {
 		service.delete(id);
 		return ResponseEntity.noContent().build();

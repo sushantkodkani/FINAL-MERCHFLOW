@@ -1,5 +1,7 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { Category } from '../../models/category.model';
 import { Customer } from '../../models/customer.model';
 import { OrderStatus, SalesOrder } from '../../models/order.model';
@@ -18,7 +20,7 @@ interface DashboardSearchResult {
   standalone: false,
   templateUrl: './dashboard.component.html',
 })
-export class DashboardComponent implements OnInit {
+export class DashboardComponent implements OnInit, OnDestroy {
   readonly monthCount = 6;
   loading = true;
   savingStatus = false;
@@ -35,6 +37,7 @@ export class DashboardComponent implements OnInit {
   quickCreateOpen = false;
   readonly selectedProductIds = new Set<number>();
   salesPeriod: '6m' | '12m' = '6m';
+  private statusChangeSubscription?: Subscription;
 
   constructor(
     private readonly dashboard: DashboardService,
@@ -44,7 +47,17 @@ export class DashboardComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.statusChangeSubscription = this.orderService.statusChanged$.subscribe(() => this.loadSummary());
     this.loadSummary();
+  }
+
+  ngOnDestroy(): void {
+    this.statusChangeSubscription?.unsubscribe();
+  }
+
+  @HostListener('window:focus')
+  refreshWhenWindowFocused(): void {
+    if (!this.loading) this.loadSummary();
   }
 
   get activeCategories(): number {
@@ -270,7 +283,14 @@ export class DashboardComponent implements OnInit {
   }
 
   requestStatusChange(order: SalesOrder, status: OrderStatus): void {
+    if (order.orderStatus === status || !this.orderStatusOptions(order).includes(status)) return;
     this.pendingStatusChange = { order, status };
+  }
+
+  orderStatusOptions(order: SalesOrder): OrderStatus[] {
+    if (order.orderStatus === 'PENDING') return ['PENDING', 'CONFIRMED', 'CANCELLED'];
+    if (order.orderStatus === 'CONFIRMED') return ['CONFIRMED', 'FULFILLED', 'CANCELLED'];
+    return [order.orderStatus];
   }
 
   confirmStatusChange(): void {
@@ -278,19 +298,28 @@ export class DashboardComponent implements OnInit {
     if (!change || this.savingStatus) return;
     this.savingStatus = true;
     this.error = '';
-    this.orderService.update(change.order.orderId, { orderStatus: change.status }).subscribe({
+    this.orderService.updateStatus(change.order.orderId, change.status).subscribe({
       next: () => {
         this.pendingStatusChange = null;
         this.savingStatus = false;
-        this.loadSummary();
+        this.changeDetector.markForCheck();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.pendingStatusChange = null;
         this.savingStatus = false;
-        this.error = 'The requested order status change was rejected. Check the current order status and available stock.';
+        this.error = this.statusUpdateError(error);
         this.changeDetector.markForCheck();
       },
     });
+  }
+
+  private statusUpdateError(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      console.error(`Dashboard order status update failed (HTTP ${error.status}): ${error.error?.message ?? error.message}`, error);
+      return error.error?.message ?? `The order status update failed (HTTP ${error.status}). Check the current status and available stock.`;
+    }
+    console.error('Dashboard order status update failed:', error);
+    return 'The requested order status change could not be saved. Check the backend connection and try again.';
   }
 
   cancelStatusChange(): void {

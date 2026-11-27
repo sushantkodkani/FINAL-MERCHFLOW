@@ -6,3 +6,20 @@
 .status-control .btn{min-height:32px;padding:0 10px;font-size:10px}
 .confirmation-modal{width:min(430px,100%)}
 @media(max-width:540px){.banner-status{align-items:flex-start}.status-control{justify-content:flex-start}}
+
+.order-detail-status-dialog-host{
+  position:fixed;
+  inset:0;
+  z-index:1050;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+  background:rgba(26,15,10,.55);
+  backdrop-filter:blur(2px);
+}
+.order-detail-status-dialog-host app-confirmation-dialog{
+  display:block;
+  width:100%;
+  max-width:440px;
+}

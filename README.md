@@ -16,7 +16,7 @@ Full-stack retail administration workspace with an Angular frontend, Spring Boot
 
 ## Database configuration
 
-Create the `ecommerce_db` database and load `database/schema.sql`. Optionally load `database/sample-data.sql` for demo records.
+Create the `ecommerce_db` database and load `database/schema.sql`. Re-run `database/schema.sql` on an existing database to apply schema updates, including allowing deleted products to be detached from finalized order history. Optionally load `database/sample-data.sql` for demo records.
 
 Configure the backend with environment variables:
 

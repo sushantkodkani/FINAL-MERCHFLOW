@@ -103,8 +103,7 @@ public class OrderItemService {
 
 	private OrderItemResponse toResponse(OrderItem item) {
 		return new OrderItemResponse(item.getOrderItemId(), item.getSalesOrder().getOrderId(),
-				item.getProduct().getProductId(), item.getProduct().getProductName(), item.getProduct().getSku(),
-				item.getProduct().getImageUrl(),
+				item.getProductId(), item.getProductName(), item.getSku(), item.getImageUrl(),
 				item.getQuantity(), item.getUnitPrice(), item.getLineTotal());
 	}
 }

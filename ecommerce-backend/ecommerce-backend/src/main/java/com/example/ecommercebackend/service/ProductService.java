@@ -3,6 +3,8 @@ package com.example.ecommercebackend.service;
 import com.example.ecommercebackend.dto.ProductRequest;
 import com.example.ecommercebackend.dto.ProductResponse;
 import com.example.ecommercebackend.entity.Category;
+import com.example.ecommercebackend.entity.OrderItem;
+import com.example.ecommercebackend.entity.OrderStatus;
 import com.example.ecommercebackend.entity.Product;
 import com.example.ecommercebackend.exception.ConflictException;
 import com.example.ecommercebackend.exception.ResourceNotFoundException;
@@ -57,9 +59,17 @@ public class ProductService {
 
 	public void delete(Long id) {
 		Product product = findProduct(id);
-		if (orderItems.existsByProduct_ProductId(id)) {
-			throw new ConflictException("Cannot delete a product referenced by order history; deactivate it instead");
+		List<OrderItem> referencedItems = orderItems.findAllByProduct_ProductId(id);
+		boolean usedByActiveOrder = referencedItems.stream().anyMatch((item) -> {
+			OrderStatus status = item.getSalesOrder().getOrderStatus();
+			return status == OrderStatus.PENDING || status == OrderStatus.CONFIRMED;
+		});
+		if (usedByActiveOrder) {
+			throw new ConflictException("Cannot delete a product referenced by a pending or confirmed order; cancel a pending order or complete a confirmed order first");
 		}
+		referencedItems.forEach(OrderItem::detachProductForHistory);
+		orderItems.saveAll(referencedItems);
+		orderItems.flush();
 		products.delete(product);
 	}
 

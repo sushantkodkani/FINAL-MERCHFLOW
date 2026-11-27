@@ -8,8 +8,9 @@ import org.springframework.data.repository.query.Param;
 import com.example.ecommercebackend.entity.SalesOrder;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
+public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long>, JpaSpecificationExecutor<SalesOrder> {
 	boolean existsByCustomer_CustomerId(Long customerId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -60,11 +60,11 @@
       <button class="menu-toggle" type="button" aria-label="Toggle navigation" (click)="menuOpen = !menuOpen"><i class="bi bi-list"></i></button>
       <div class="breadcrumb-label"><span>Retail workspace</span><i class="bi bi-chevron-right"></i><strong>{{ pageTitle }}</strong></div>
       <div class="topbar-search">
-        <i class="bi bi-search"></i><input #globalSearch type="search" [ngModel]="searchTerm" (ngModelChange)="updateSearch($event)" (focus)="searchOpen = !!searchTerm" (blur)="closeSearchResults()" placeholder="Search orders, SKU, customers…" autocomplete="off">
+        <i class="bi bi-search"></i><input #globalSearch type="search" [ngModel]="searchTerm" (ngModelChange)="updateSearch($event)" (focus)="searchOpen = !!searchTerm" (blur)="closeSearchResults()" placeholder="Search orders, products, customers…" autocomplete="off">
         <kbd>⌘ K</kbd>
         <div class="top-search-results" *ngIf="searchOpen">
-          <a *ngFor="let result of searchResults" [routerLink]="result.route" (mousedown)="$event.preventDefault()" (click)="searchOpen = false"><strong>{{ result.label }}</strong><small>{{ result.detail }}</small></a>
-          <p *ngIf="!searchResults.length">No matching order, SKU, or customer code.</p>
+          <a *ngFor="let result of searchResults" [routerLink]="result.route" [queryParams]="result.queryParams" (mousedown)="$event.preventDefault()" (click)="searchOpen = false"><strong>{{ result.label }}</strong><small>{{ result.detail }}</small></a>
+          <p *ngIf="!searchResults.length">No matching order, product, or customer.</p>
         </div>
       </div>
       <div class="topbar-right">

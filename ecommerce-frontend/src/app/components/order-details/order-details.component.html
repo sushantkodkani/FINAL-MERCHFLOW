@@ -59,16 +59,18 @@
   </div>
 </ng-container>
 
-<app-confirmation-dialog
-  [open]="!!pendingStatusChange"
-  eyebrow="ORDER FULFILMENT"
-  title="Confirm status change"
-  [message]="pendingStatusChange ? 'Update ' + order?.orderNumber + ' to ' + statusLabel(pendingStatusChange) + '?' : ''"
-  [details]="statusChangeDetails"
-  confirmLabel="Confirm change"
-  cancelLabel="Keep current status"
-  [busy]="saving"
-  [destructive]="pendingStatusChange === 'CANCELLED'"
-  (confirmed)="updateStatus()"
-  (cancelled)="cancelStatusChange()">
-</app-confirmation-dialog>
+<div class="orders-status-dialog-host order-detail-status-dialog-host" *ngIf="pendingStatusChange" (click)="($event.target === $event.currentTarget) && cancelStatusChange()" (window:keydown)="($event.key === 'Escape') && cancelStatusChange()">
+  <app-confirmation-dialog
+    [open]="!!pendingStatusChange"
+    eyebrow="ORDER FULFILLMENT"
+    title="Confirm status change"
+    [message]="pendingStatusChange ? 'Update ' + order?.orderNumber + ' to ' + statusLabel(pendingStatusChange) + '?' : ''"
+    [details]="statusChangeDetails"
+    confirmLabel="Confirm change"
+    cancelLabel="Keep current status"
+    [busy]="saving"
+    [destructive]="pendingStatusChange === 'CANCELLED'"
+    (confirmed)="updateStatus()"
+    (cancelled)="cancelStatusChange()">
+  </app-confirmation-dialog>
+</div>

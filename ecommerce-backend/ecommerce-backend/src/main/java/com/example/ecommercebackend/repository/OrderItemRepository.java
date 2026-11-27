@@ -8,6 +8,8 @@ import java.util.List;
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 	List<OrderItem> findAllBySalesOrder_OrderId(Long orderId);
 
+	List<OrderItem> findAllByProduct_ProductId(Long productId);
+
 	boolean existsByProduct_ProductId(Long productId);
 
 	boolean existsBySalesOrder_OrderIdAndProduct_ProductId(Long orderId, Long productId);
