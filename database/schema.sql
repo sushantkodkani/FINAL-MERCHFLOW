@@ -40,9 +40,13 @@ CREATE TABLE IF NOT EXISTS customers (
   phone VARCHAR(30) NOT NULL,
   billing_address VARCHAR(500) NOT NULL,
   shipping_address VARCHAR(500) NOT NULL,
+  created_at DATETIME(6) NULL,
   PRIMARY KEY (customer_id),
   CONSTRAINT uk_customers_customer_code UNIQUE (customer_code)
 ) ENGINE=InnoDB;
+
+ALTER TABLE customers
+  ADD COLUMN IF NOT EXISTS created_at DATETIME(6) NULL;
 
 CREATE TABLE IF NOT EXISTS sales_orders (
   order_id BIGINT NOT NULL AUTO_INCREMENT,

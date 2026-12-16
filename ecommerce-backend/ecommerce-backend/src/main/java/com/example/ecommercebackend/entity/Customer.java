@@ -5,7 +5,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "customers")
@@ -34,7 +36,15 @@ public class Customer {
 	@Column(name = "shipping_address", nullable = false, length = 500)
 	private String shippingAddress;
 
+	@Column(name = "created_at")
+	private LocalDateTime createdAt;
+
 	public Customer() {
+	}
+
+	@PrePersist
+	void setCreatedAtIfMissing() {
+		if (createdAt == null) createdAt = LocalDateTime.now();
 	}
 
 	public Long getCustomerId() {
@@ -91,5 +101,13 @@ public class Customer {
 
 	public void setShippingAddress(String shippingAddress) {
 		this.shippingAddress = shippingAddress;
+	}
+
+	public LocalDateTime getCreatedAt() {
+		return createdAt;
+	}
+
+	public void setCreatedAt(LocalDateTime createdAt) {
+		this.createdAt = createdAt;
 	}
 }

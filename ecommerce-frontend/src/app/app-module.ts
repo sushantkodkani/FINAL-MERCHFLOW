@@ -13,6 +13,22 @@ import { StatusBadgeComponent } from './components/status-badge/status-badge.com
 import { ConfirmationDialogComponent } from './components/confirmation-dialog/confirmation-dialog.component';
 import { ProductImageComponent } from './components/product-image/product-image.component';
 import { ProfileComponent } from './components/profile/profile.component';
+import {
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  DoughnutController,
+  Filler,
+  Legend,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+} from 'chart.js';
+import { provideCharts } from 'ng2-charts';
+import { BaseChartDirective } from 'ng2-charts';
 
 @NgModule({
   declarations: [App, DashboardComponent, DataPageComponent, CreateOrderComponent, OrderDetailsComponent, StatusBadgeComponent, ConfirmationDialogComponent, ProductImageComponent, ProfileComponent],
@@ -22,10 +38,27 @@ import { ProfileComponent } from './components/profile/profile.component';
     FormsModule,
     ReactiveFormsModule,
     HttpClientModule,
+    BaseChartDirective,
     AppRoutingModule,
   ],
   providers: [
     provideBrowserGlobalErrorListeners(),
+    provideCharts({
+      registerables: [
+        ArcElement,
+        BarController,
+        BarElement,
+        CategoryScale,
+        DoughnutController,
+        Filler,
+        Legend,
+        LinearScale,
+        LineController,
+        LineElement,
+        PointElement,
+        Tooltip,
+      ],
+    }),
   ],
   bootstrap: [App],
 })

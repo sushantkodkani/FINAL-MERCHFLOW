@@ -6,6 +6,20 @@ const keywordImages: Array<{ keywords: string[]; url: string }> = [
   { keywords: ['powder', 'canister'], url: `${DUMMYJSON_IMAGE_ROOT}/beauty/powder-canister/1.webp` },
   { keywords: ['lipstick'], url: `${DUMMYJSON_IMAGE_ROOT}/beauty/red-lipstick/1.webp` },
   { keywords: ['chair'], url: `${DUMMYJSON_IMAGE_ROOT}/furniture/knoll-saarinen-executive-conference-chair/1.webp` },
+  { keywords: ['speaker'], url: `${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/apple-homepod-mini-cosmic-grey/1.webp` },
+  { keywords: ['headphone'], url: `${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/apple-airpods-max-silver/1.webp` },
+  { keywords: ['earbud'], url: `${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/apple-airpods/1.webp` },
+  { keywords: ['charger'], url: `${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/apple-iphone-charger/1.webp` },
+  { keywords: ['power bank'], url: `${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/apple-magsafe-battery-pack/1.webp` },
+  { keywords: ['desk lamp', 'table lamp'], url: `${DUMMYJSON_IMAGE_ROOT}/home-decoration/table-lamp/1.webp` },
+  { keywords: ['planter', 'plant pot'], url: `${DUMMYJSON_IMAGE_ROOT}/home-decoration/plant-pot/1.webp` },
+  { keywords: ['dinnerware', 'plate'], url: `${DUMMYJSON_IMAGE_ROOT}/kitchen-accessories/plate/1.webp` },
+  { keywords: ['glass bottle'], url: `${DUMMYJSON_IMAGE_ROOT}/groceries/water/1.webp` },
+  { keywords: ['cutting board'], url: `${DUMMYJSON_IMAGE_ROOT}/kitchen-accessories/chopping-board/1.webp` },
+  { keywords: ['frying pan'], url: `${DUMMYJSON_IMAGE_ROOT}/kitchen-accessories/pan/1.webp` },
+  { keywords: ['colander'], url: `${DUMMYJSON_IMAGE_ROOT}/kitchen-accessories/fine-mesh-strainer/1.webp` },
+  { keywords: ['planner', 'sketchbook'], url: 'https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=800&q=85' },
+  { keywords: ['document tray'], url: `${DUMMYJSON_IMAGE_ROOT}/kitchen-accessories/tray/1.webp` },
   { keywords: ['hub'], url: 'https://images.unsplash.com/photo-1625842268584-8f3296236761?auto=format&fit=crop&w=800&q=85' },
   { keywords: ['mug', 'travel cup'], url: 'https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=800&q=85' },
   { keywords: ['notebook', 'journal'], url: 'https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=800&q=85' },
@@ -14,7 +28,7 @@ const keywordImages: Array<{ keywords: string[]; url: string }> = [
 export function resolveProductImageCandidates(
   sku?: string | null,
   productName?: string | null,
-  categoryName?: string | null,
+  _categoryName?: string | null,
 ): string[] {
   const name = productName?.trim() ?? '';
   const normalized = `${sku ?? ''} ${name}`.toLowerCase();
@@ -31,14 +45,6 @@ export function resolveProductImageCandidates(
     if (entry.keywords.some((keyword) => normalized.includes(keyword))) candidates.push(entry.url);
   }
 
-  const fallbackCategory = categoryName?.toLowerCase() ?? '';
-  if (fallbackCategory.includes('beauty')) candidates.push(`${DUMMYJSON_IMAGE_ROOT}/beauty/essence-mascara-lash-princess/1.webp`);
-  else if (fallbackCategory.includes('grocer')) candidates.push(`${DUMMYJSON_IMAGE_ROOT}/groceries/apple/1.webp`);
-  else if (fallbackCategory.includes('office')) candidates.push('https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=800&q=85');
-  else if (fallbackCategory.includes('electronic')) candidates.push(`${DUMMYJSON_IMAGE_ROOT}/mobile-accessories/amazon-echo-plus/1.webp`);
-  else if (fallbackCategory.includes('home') || fallbackCategory.includes('kitchen')) candidates.push(`${DUMMYJSON_IMAGE_ROOT}/home-decoration/plant-pot/1.webp`);
-
-  candidates.push(`${DUMMYJSON_IMAGE_ROOT}/home-decoration/plant-pot/1.webp`);
   return [...new Set(candidates)];
 }
 
@@ -47,7 +53,7 @@ export function resolveSampleStudioPhoto(
   categoryName?: string | null,
   sku?: string | null,
 ): string {
-  return resolveProductImageCandidates(sku, productName, categoryName)[0];
+  return resolveProductImageCandidates(sku, productName, categoryName)[0] ?? '';
 }
 
 function dummyJsonCategory(productNumber: number): string | null {
