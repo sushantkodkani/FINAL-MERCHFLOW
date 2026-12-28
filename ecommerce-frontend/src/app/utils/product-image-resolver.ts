@@ -1,6 +1,7 @@
 const DUMMYJSON_IMAGE_ROOT = 'https://cdn.dummyjson.com/product-images';
 
 const keywordImages: Array<{ keywords: string[]; url: string }> = [
+  { keywords: ['mouse'], url: 'https://images.unsplash.com/photo-1527814050087-3793815479db?auto=format&fit=crop&w=800&q=85' },
   { keywords: ['mascara'], url: `${DUMMYJSON_IMAGE_ROOT}/beauty/essence-mascara-lash-princess/1.webp` },
   { keywords: ['eyeshadow', 'palette'], url: `${DUMMYJSON_IMAGE_ROOT}/beauty/eyeshadow-palette-with-mirror/1.webp` },
   { keywords: ['powder', 'canister'], url: `${DUMMYJSON_IMAGE_ROOT}/beauty/powder-canister/1.webp` },
@@ -24,6 +25,70 @@ const keywordImages: Array<{ keywords: string[]; url: string }> = [
   { keywords: ['mug', 'travel cup'], url: 'https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=800&q=85' },
   { keywords: ['notebook', 'journal'], url: 'https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=800&q=85' },
 ];
+
+export interface ProductIllustration {
+  icon: string;
+  theme: 'tech' | 'home' | 'office' | 'kitchen' | 'neutral';
+}
+
+const productIllustrations: Array<{ keywords: string[]; icon: string; theme: ProductIllustration['theme'] }> = [
+  { keywords: ['mouse'], icon: 'mouse3', theme: 'tech' },
+  { keywords: ['hub', 'cable'], icon: 'usb-c', theme: 'tech' },
+  { keywords: ['webcam', 'capture card'], icon: 'camera-video', theme: 'tech' },
+  { keywords: ['keyboard'], icon: 'keyboard', theme: 'tech' },
+  { keywords: ['ssd', 'storage drive'], icon: 'hdd-stack', theme: 'tech' },
+  { keywords: ['headphone'], icon: 'headphones', theme: 'tech' },
+  { keywords: ['earbud'], icon: 'earbuds', theme: 'tech' },
+  { keywords: ['speaker'], icon: 'speaker', theme: 'tech' },
+  { keywords: ['charger'], icon: 'lightning-charge', theme: 'tech' },
+  { keywords: ['power bank', 'battery'], icon: 'battery-charging', theme: 'tech' },
+  { keywords: ['smart led bulb', 'bulb'], icon: 'lightbulb', theme: 'home' },
+  { keywords: ['router', 'wi-fi'], icon: 'wifi', theme: 'tech' },
+  { keywords: ['microphone'], icon: 'mic', theme: 'tech' },
+  { keywords: ['monitor', 'display'], icon: 'display', theme: 'tech' },
+  { keywords: ['tracker'], icon: 'geo-alt', theme: 'tech' },
+  { keywords: ['smart plug', 'plug'], icon: 'plug', theme: 'tech' },
+  { keywords: ['pointer'], icon: 'cursor', theme: 'tech' },
+  { keywords: ['calculator'], icon: 'calculator', theme: 'office' },
+  { keywords: ['shredder'], icon: 'scissors', theme: 'office' },
+  { keywords: ['stapler'], icon: 'paperclip', theme: 'office' },
+  { keywords: ['sticky note'], icon: 'sticky', theme: 'office' },
+  { keywords: ['calendar', 'planner'], icon: 'calendar3', theme: 'office' },
+  { keywords: ['sketchbook', 'notebook'], icon: 'journal-richtext', theme: 'office' },
+  { keywords: ['pen'], icon: 'pen', theme: 'office' },
+  { keywords: ['file organizer', 'document tray', 'tray'], icon: 'inbox', theme: 'office' },
+  { keywords: ['wrist rest'], icon: 'hand-index-thumb', theme: 'office' },
+  { keywords: ['laptop riser'], icon: 'laptop', theme: 'office' },
+  { keywords: ['coffee maker', 'coffee grinder', 'french press'], icon: 'cup-hot', theme: 'kitchen' },
+  { keywords: ['mug', 'bottle', 'kettle'], icon: 'cup-hot', theme: 'kitchen' },
+  { keywords: ['dinnerware', 'frying pan', 'air fryer'], icon: 'egg-fried', theme: 'kitchen' },
+  { keywords: ['cutting board', 'colander'], icon: 'grid-3x3', theme: 'kitchen' },
+  { keywords: ['food storage'], icon: 'boxes', theme: 'kitchen' },
+  { keywords: ['produce bag', 'laundry basket'], icon: 'basket', theme: 'home' },
+  { keywords: ['lunch bag'], icon: 'bag', theme: 'kitchen' },
+  { keywords: ['towel'], icon: 'droplet', theme: 'home' },
+  { keywords: ['sheet set'], icon: 'moon-stars', theme: 'home' },
+  { keywords: ['pillow'], icon: 'cloud', theme: 'home' },
+  { keywords: ['fan'], icon: 'fan', theme: 'home' },
+  { keywords: ['lamp'], icon: 'lamp', theme: 'home' },
+  { keywords: ['planter'], icon: 'flower1', theme: 'home' },
+];
+
+export function resolveProductIllustration(
+  productName?: string | null,
+  categoryName?: string | null,
+): ProductIllustration {
+  const name = productName?.toLowerCase() ?? '';
+  const match = productIllustrations.find((entry) => entry.keywords.some((keyword) => name.includes(keyword)));
+  if (match) return { icon: match.icon, theme: match.theme };
+
+  const category = categoryName?.toLowerCase() ?? '';
+  if (category.includes('electronic') || category.includes('audio')) return { icon: 'cpu', theme: 'tech' };
+  if (category.includes('office')) return { icon: 'journal-text', theme: 'office' };
+  if (category.includes('kitchen') || category.includes('appliance')) return { icon: 'cup-hot', theme: 'kitchen' };
+  if (category.includes('home')) return { icon: 'house', theme: 'home' };
+  return { icon: 'box-seam', theme: 'neutral' };
+}
 
 export function resolveProductImageCandidates(
   sku?: string | null,

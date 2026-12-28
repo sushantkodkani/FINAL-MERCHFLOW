@@ -86,28 +86,50 @@
 </ng-container>
 <ng-container *ngIf="kind === 'categories'">
   <section class="category-directory-toolbar">
-    <div class="category-record-summary"><strong>{{ loading ? 'Loading categories…' : rows.length + ' categories' }}</strong><span>Showing {{ filteredRows.length }} matching departments</span></div>
+    <div class="category-record-summary"><strong>{{ loading ? 'Loading categories…' : rows.length + ' categories' }}</strong><span>Showing {{ filteredRows.length }} matching categories</span></div>
     <div class="category-toolbar-controls">
       <label class="category-search-pill"><i class="bi bi-search"></i><input type="search" [(ngModel)]="search" (ngModelChange)="applySearch()" placeholder="Search categories by ID, name, or description…" aria-label="Search categories by ID, name, or description"></label>
-      <div class="category-status-toggle" role="group" aria-label="Filter categories by status"><button type="button" [class.active]="!filterMode" (click)="setFilter('')">All</button><button type="button" [class.active]="filterMode === 'active'" (click)="setFilter('active')">Active</button><button type="button" [class.active]="filterMode === 'inactive'" (click)="setFilter('inactive')">Inactive</button></div>
+      <label class="category-sort-control"><span>Sort by</span><select class="form-select" [(ngModel)]="categorySort" aria-label="Sort categories"><option value="nameAsc">Name A–Z</option><option value="nameDesc">Name Z–A</option><option value="productsHigh">Most products</option><option value="productsLow">Fewest products</option></select></label>
     </div>
-    <button type="button" class="btn btn-primary category-add-button" (click)="openCreate()"><i class="bi bi-plus-lg"></i> Add New Category</button>
+    <div class="category-toolbar-actions">
+      <button type="button" class="category-filter-toggle" [attr.aria-expanded]="categoryFiltersExpanded" (click)="categoryFiltersExpanded = !categoryFiltersExpanded"><i class="bi bi-sliders"></i> Filter <span *ngIf="filterMode">1</span></button>
+      <button type="button" class="category-export-button" [disabled]="!filteredRows.length" (click)="exportCategories()"><i class="bi bi-download"></i> Export List</button>
+      <button type="button" class="btn btn-primary category-add-button" (click)="openCreate()"><i class="bi bi-plus-lg"></i> Add New Category</button>
+    </div>
+    <div class="category-filter-panel" *ngIf="categoryFiltersExpanded">
+      <span>Category status</span>
+      <div class="category-status-toggle" role="group" aria-label="Filter categories by status">
+        <button type="button" [class.active]="!filterMode" (click)="setFilter('')">All <small>{{ rows.length }}</small></button>
+        <button type="button" [class.active]="filterMode === 'active'" (click)="setFilter('active')">Active <small>{{ categoryStatusCount(true) }}</small></button>
+        <button type="button" [class.active]="filterMode === 'inactive'" (click)="setFilter('inactive')">Inactive <small>{{ categoryStatusCount(false) }}</small></button>
+      </div>
+    </div>
   </section>
   <section class="category-card-grid" [class.has-focused-category]="focusedCategoryId !== null">
-    <article class="category-card" *ngFor="let row of filteredRows" [class.focused]="focusedCategoryId === row['categoryId']" (click)="focusCategory(row)">
-      <div class="category-card-top">
-        <div><span class="category-micro-label">CATEGORY</span><code class="category-id-pill">ID: #{{ row['categoryId'] }}</code></div>
+    <article class="category-card category-directory-card" *ngFor="let row of sortedCategoryRows" [class.focused]="focusedCategoryId === row['categoryId']" (click)="focusCategory(row)">
+      <div class="category-card-image">
+        <ng-container *ngIf="categoryPreviewProduct(categoryId(row)) as preview; else categoryImageFallback">
+          <img *ngIf="preview.imageUrl" [src]="preview.imageUrl" [alt]="preview.productName">
+          <div class="category-image-placeholder" *ngIf="!preview.imageUrl"><i class="bi bi-box-seam"></i></div>
+        </ng-container>
+        <ng-template #categoryImageFallback><div class="category-image-placeholder"><i class="bi bi-folder2-open"></i></div></ng-template>
+        <span class="category-image-status" [class.inactive]="row['active'] !== true">{{ row['active'] ? 'Active' : 'Inactive' }}</span>
         <button type="button" class="category-quick-edit" [class.active]="focusedCategoryId === row['categoryId']" aria-label="Edit category" title="Edit category" (click)="stopRowClick($event); focusCategory(row); openEdit(row)"><i class="bi bi-pencil"></i></button>
       </div>
-      <button type="button" class="category-card-title" (click)="stopRowClick($event); focusCategory(row); openView(row)"><i class="bi bi-folder2-open"></i><span>{{ row['categoryName'] }}</span></button>
-      <p class="category-description">{{ row['description'] || 'No description provided.' }}</p>
+      <div class="category-directory-card-content">
+        <div class="category-directory-card-title-row">
+          <button type="button" class="category-card-title" (click)="stopRowClick($event); focusCategory(row); openView(row)"><span>{{ row['categoryName'] }}</span></button>
+          <code class="category-id-pill">#{{ row['categoryId'] }}</code>
+        </div>
+        <p class="category-description">{{ row['description'] || 'No description provided.' }}</p>
       <div class="category-products-section">
         <div class="category-products-heading"><strong>Products</strong><span>Total: <b>{{ categoryProductCount(categoryId(row)) }}</b></span></div>
         <div class="category-product-chip-cloud">
-          <a *ngFor="let product of productsForCategory(categoryId(row)) | slice:0:5" [routerLink]="['/products']" [queryParams]="{ search: product.productName }" class="category-product-chip" (click)="stopRowClick($event)" [title]="'Find ' + product.productName">{{ product.productName }}</a>
-          <span class="category-product-chip more-products" *ngIf="categoryProductCount(categoryId(row)) > 5">+{{ categoryProductCount(categoryId(row)) - 5 }} more</span>
+          <a *ngFor="let product of productsForCategory(categoryId(row)) | slice:0:3" [routerLink]="['/products']" [queryParams]="{ search: product.productName }" class="category-product-chip" (click)="stopRowClick($event)" [title]="'Find ' + product.productName">{{ product.productName }}</a>
+          <span class="category-product-chip more-products" *ngIf="categoryProductCount(categoryId(row)) > 3">+{{ categoryProductCount(categoryId(row)) - 3 }} more</span>
           <span class="category-no-products" *ngIf="categoryProductCount(categoryId(row)) === 0">No linked products</span>
         </div>
+      </div>
       </div>
       <footer class="category-card-footer" (click)="stopRowClick($event)">
         <button type="button" class="category-active-toggle" [class.is-active]="row['active'] === true" [attr.aria-label]="row['active'] ? 'Deactivate category' : 'Activate category'" (click)="openCategoryActivation(row)"><span class="category-status-dot"></span>{{ row['active'] ? 'Active' : 'Inactive' }}<span class="category-toggle-track"><i></i></span></button>
@@ -119,58 +141,67 @@
   </section>
 </ng-container>
 <ng-container *ngIf="kind === 'orders'">
-  <section class="orders-filter-panel">
-    <header class="orders-filter-heading"><div><span class="orders-filter-kicker">ORDER SEARCH</span><h2>Filter orders <span class="orders-count-badge">{{ filteredRows.length }} / {{ totalOrdersCount }}</span></h2></div><span class="orders-total-label">{{ selectedOrderIds.size }} selected</span></header>
-    <div class="orders-date-grid">
+  <section class="orders-filter-panel orders-admin-panel">
+    <header class="orders-admin-overview">
+      <div><span class="orders-filter-kicker">ORDER MANAGEMENT</span><h2>All orders <span class="orders-count-badge">{{ totalOrdersCount }}</span></h2><p>Review and manage orders, customers, and fulfilment status.</p></div>
+      <span class="orders-total-label" *ngIf="selectedOrderIds.size">{{ selectedOrderIds.size }} selected</span>
+    </header>
+    <nav class="orders-status-tabs" aria-label="Filter orders by status">
+      <button type="button" [class.active]="!selectedOrderStatuses.size" [attr.aria-current]="!selectedOrderStatuses.size ? 'page' : null" (click)="selectOrderStatusTab(null)">All Orders <span>{{ totalOrdersCount }}</span></button>
+      <button type="button" *ngFor="let status of orderStatuses" [class.active]="selectedOrderStatuses.size === 1 && selectedOrderStatuses.has(status)" [attr.aria-current]="selectedOrderStatuses.size === 1 && selectedOrderStatuses.has(status) ? 'page' : null" (click)="selectOrderStatusTab(status)">{{ status | titlecase }} <span>{{ orderStatusCount(status) }}</span></button>
+    </nav>
+    <div class="orders-list-controls">
+      <div class="orders-admin-search">
+        <select class="form-select" [(ngModel)]="orderSearchField" aria-label="Search order field"><option value="orderNumber">Order number</option><option value="customerCode">Customer code</option><option value="customerName">Customer name</option></select>
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" [(ngModel)]="orderSearchText" [placeholder]="orderSearchField === 'orderNumber' ? 'Search order number…' : orderSearchField === 'customerCode' ? 'Search customer code…' : 'Search customer name…'" aria-label="Search orders" (keydown.enter)="searchOrders()">
+      </div>
+      <label class="orders-sort-control"><span>Sort by</span><select class="form-select" [(ngModel)]="orderSort" aria-label="Sort orders"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="totalHigh">Highest total</option><option value="totalLow">Lowest total</option></select></label>
+      <button type="button" class="orders-filter-toggle" [attr.aria-expanded]="ordersFiltersExpanded" (click)="ordersFiltersExpanded = !ordersFiltersExpanded"><i class="bi bi-sliders"></i> Filters <span *ngIf="selectedOrderCustomerIds.size || orderFromDate || orderTillDate">{{ selectedOrderCustomerIds.size + (orderFromDate ? 1 : 0) + (orderTillDate ? 1 : 0) }}</span></button>
+    </div>
+    <div class="orders-advanced-filters" *ngIf="ordersFiltersExpanded">
       <label class="orders-date-field"><span class="filter-label-badge">Orders From / On</span><input type="date" [(ngModel)]="orderFromDate" (ngModelChange)="onOrderDateChange()" aria-label="Orders from date"><button type="button" class="quick-date-button" (click)="setToday('from')">Today</button></label>
       <label class="orders-date-field"><span class="filter-label-badge">Orders Till</span><input type="date" [(ngModel)]="orderTillDate" (ngModelChange)="onOrderDateChange()" aria-label="Orders till date"><button type="button" class="quick-date-button" (click)="setToday('till')">Today</button></label>
-    </div>
-    <div class="orders-filter-matrix">
-      <section class="orders-filter-cell status-filter-cell">
-        <label class="orders-filter-title"><input #statusMaster type="checkbox" [checked]="allOrderStatusesSelected" [indeterminate]="someOrderStatusesSelected" (change)="setAllOrderStatusSelections(statusMaster.checked)"> Order Status</label>
-        <div class="orders-status-options" role="group" aria-label="Filter by order status">
-          <label *ngFor="let status of orderStatuses" [class.selected]="selectedOrderStatuses.has(status)"><input type="checkbox" [checked]="selectedOrderStatuses.has(status)" (change)="setOrderStatusSelection(status, $any($event.target).checked)"><app-status-badge [status]="status"></app-status-badge></label>
-        </div>
-      </section>
       <section class="orders-filter-cell customer-filter-cell">
         <label class="orders-filter-title"><input #customerMaster type="checkbox" [checked]="allOrderCustomersSelected" [indeterminate]="someOrderCustomersSelected" (change)="setAllOrderCustomerSelections(customerMaster.checked)"> Customer filter <small>{{ selectedOrderCustomerIds.size ? selectedOrderCustomerIds.size + ' selected' : 'All customers' }}</small></label>
         <div class="customer-quick-list" role="group" aria-label="Filter by customer">
           <label *ngFor="let customer of customerRecords" [class.selected]="isOrderCustomerSelected(customer.customerId)"><input type="checkbox" [checked]="isOrderCustomerSelected(customer.customerId)" (change)="setOrderCustomerSelection(customer.customerId, $any($event.target).checked)"><span><strong>{{ customer.customerCode }}</strong> · {{ customer.fullName }}</span></label>
         </div>
       </section>
-      <section class="orders-filter-cell field-search-cell">
-        <label class="orders-filter-title"><i class="bi bi-search"></i> Search by field</label>
-        <select class="form-select" [(ngModel)]="orderSearchField" aria-label="Search order field"><option value="orderNumber">Search Order Number</option><option value="customerCode">Search Customer Code</option><option value="customerName">Search Customer Name</option></select>
-        <input class="form-control" type="search" [(ngModel)]="orderSearchText" [placeholder]="orderSearchField === 'orderNumber' ? 'e.g. ORD-2026-0001' : orderSearchField === 'customerCode' ? 'e.g. CUST-1001' : 'Customer name'" aria-label="Search value">
-      </section>
-      <section class="orders-filter-cell order-filter-actions">
-        <span class="orders-filter-title">Actions</span>
-        <button type="button" class="btn btn-primary" (click)="searchOrders()"><i class="bi bi-search"></i> Search</button>
-        <button type="button" class="btn btn-outline-secondary" (click)="resetOrderFilters()">Reset</button>
-        <a class="btn btn-outline-primary" [routerLink]="orderCreateUrl"><i class="bi bi-plus-lg"></i> New Order</a>
-      </section>
     </div>
   </section>
-  <section class="orders-table-panel">
+  <section class="orders-table-panel orders-records-panel">
     <div class="orders-table-toolbar"><div><h2>Order records <span class="orders-count-badge">{{ filteredRows.length }}</span></h2><p>{{ loading ? 'Loading orders…' : 'Showing ' + filteredRows.length + ' of ' + totalOrdersCount + ' orders' }}</p></div><span class="orders-selected-count" *ngIf="selectedOrderIds.size">{{ selectedOrderIds.size }} selected</span></div>
-    <div class="table-responsive">
-      <table class="table orders-admin-table align-middle mb-0">
-        <thead><tr><th><input type="checkbox" aria-label="Select all visible orders" [checked]="allVisibleOrdersSelected" (change)="toggleAllOrders($any($event.target).checked)"></th><th>ORDER NUMBER</th><th>CUSTOMER</th><th>ITEMS</th><th>SUBTOTAL + TAX</th><th>GRAND TOTAL</th><th>ORDER DATE</th><th>STATUS</th></tr></thead>
-        <tbody>
-          <tr *ngIf="loading"><td colspan="8" class="empty-state"><span class="spinner-border spinner-border-sm text-primary"></span> Loading orders…</td></tr>
-          <tr *ngFor="let row of filteredRows" (click)="openOrder(row)" class="orders-admin-row">
-            <td (click)="stopRowClick($event)"><input type="checkbox" [checked]="isOrderSelected(row)" [attr.aria-label]="'Select order ' + row['orderNumber']" (change)="toggleOrderSelection(row, $any($event.target).checked)"></td>
-            <td (click)="stopRowClick($event)"><a class="order-number-link" [routerLink]="['/orders', row['orderId']]"><i class="bi bi-chevron-right"></i><code>{{ row['orderNumber'] }}</code></a></td>
-            <td><div class="order-customer-cell"><strong>{{ customerForOrder(row)?.fullName || row['customerName'] || 'Customer #' + row['customerId'] }}</strong><code>{{ customerForOrder(row)?.customerCode || 'CUST-' + row['customerId'] }}</code></div></td>
-            <td><span class="order-items-count">{{ orderItemsCount(row) }} {{ orderItemsCount(row) === 1 ? 'item' : 'items' }}</span></td>
-            <td><span class="order-financial-pair">{{ orderMoney(row, 'subtotal') | currency:'INR':'symbol':'1.2-2' }} <i>+</i> {{ orderMoney(row, 'taxAmount') | currency:'INR':'symbol':'1.2-2' }}</span></td>
-            <td class="order-grand-total">{{ orderMoney(row, 'grandTotal') | currency:'INR':'symbol':'1.2-2' }}</td>
-            <td><span class="order-date-cell">{{ orderDate(row) | date:'MMM d, y' }}</span><small class="order-time-cell">{{ orderDate(row) | date:'h:mm a' }}</small></td>
-            <td (click)="stopRowClick($event)"><select class="inline-order-status" [ngModel]="row['orderStatus']" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="'Change status for ' + row['orderNumber']" (ngModelChange)="requestInlineOrderStatus(row, $event)"><option *ngFor="let status of orderStatusOptions(row)" [ngValue]="status">{{ status }}</option></select></td>
-          </tr>
-          <tr *ngIf="!loading && !error && !filteredRows.length"><td colspan="8" class="empty-state">No orders match the selected filters.</td></tr>
-        </tbody>
-      </table>
+    <div class="orders-record-list">
+      <div class="orders-loading-state" *ngIf="loading"><span class="spinner-border spinner-border-sm text-primary"></span> Loading orders…</div>
+      <article class="order-record-card" *ngFor="let row of sortedOrderRows">
+        <header class="order-record-heading">
+          <input type="checkbox" [checked]="isOrderSelected(row)" [attr.aria-label]="'Select order ' + row['orderNumber']" (change)="toggleOrderSelection(row, $any($event.target).checked)">
+          <a class="order-customer-link" [routerLink]="['/customers']" [queryParams]="{ search: customerForOrder(row)?.fullName || row['customerName'] }">
+            <span>Customer: <strong>{{ customerForOrder(row)?.fullName || row['customerName'] || 'Customer #' + row['customerId'] }}</strong></span>
+            <code>{{ customerForOrder(row)?.customerCode || 'CUST-' + row['customerId'] }}</code>
+          </a>
+          <span class="order-card-date"><i class="bi bi-calendar3"></i> {{ orderDate(row) | date:'MMM d, y' }} · {{ orderDate(row) | date:'h:mm a' }}</span>
+          <a class="order-card-number" [routerLink]="['/orders', row['orderId']]">Order {{ row['orderNumber'] }} <i class="bi bi-arrow-up-right"></i></a>
+        </header>
+        <div class="order-record-body">
+          <div class="order-card-items">
+            <div class="order-product-line" *ngFor="let item of orderLineItems(row)">
+              <span class="order-product-thumb"><img *ngIf="item.imageUrl" [src]="item.imageUrl" [alt]="item.productName || 'Order item'"><i *ngIf="!item.imageUrl" class="bi bi-box-seam"></i></span>
+              <span class="order-product-info"><strong>{{ item.productName || 'Product #' + item.productId }}</strong><small *ngIf="item.sku">{{ item.sku }}</small><small>{{ item.unitPrice | currency:'INR':'symbol':'1.2-2' }} each · Qty: {{ item.quantity }}</small></span>
+              <strong class="order-product-total">{{ item.lineTotal | currency:'INR':'symbol':'1.2-2' }}</strong>
+            </div>
+            <div class="order-items-fallback" *ngIf="!orderLineItems(row).length"><i class="bi bi-box-seam"></i><strong>{{ orderItemsCount(row) }} {{ orderItemsCount(row) === 1 ? 'item' : 'items' }}</strong></div>
+          </div>
+          <div class="order-card-summary">
+            <div><small>Subtotal + tax</small><strong class="order-financial-pair">{{ orderMoney(row, 'subtotal') | currency:'INR':'symbol':'1.2-2' }} <i>+</i> {{ orderMoney(row, 'taxAmount') | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+            <div><small>Grand total</small><strong class="order-grand-total">{{ orderMoney(row, 'grandTotal') | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+            <div class="order-card-status"><small>Status</small><select class="inline-order-status" [ngModel]="row['orderStatus']" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="'Change status for ' + row['orderNumber']" (ngModelChange)="requestInlineOrderStatus(row, $event)"><option *ngFor="let status of orderStatusOptions(row)" [ngValue]="status">{{ status | titlecase }}</option></select></div>
+            <a class="order-details-link" [routerLink]="['/orders', row['orderId']]">View details <i class="bi bi-arrow-right"></i></a>
+          </div>
+        </div>
+      </article>
+      <div class="orders-empty-state" *ngIf="!loading && !error && !filteredRows.length">No orders match the selected filters.</div>
     </div>
   </section>
   <div class="orders-status-dialog-host" *ngIf="pendingOrderStatus" (window:keydown)="($event.key === 'Escape') && cancelInlineOrderStatus()">

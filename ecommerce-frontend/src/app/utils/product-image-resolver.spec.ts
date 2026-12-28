@@ -1,4 +1,4 @@
-import { resolveProductImageCandidates, resolveSampleStudioPhoto } from './product-image-resolver';
+import { resolveProductIllustration, resolveProductImageCandidates, resolveSampleStudioPhoto } from './product-image-resolver';
 
 describe('product image resolver', () => {
   it('resolves a DummyJSON product SKU to its product-specific studio photo', () => {
@@ -25,5 +25,14 @@ describe('product image resolver', () => {
   it('provides a usable sample photo for the product editor', () => {
     expect(resolveSampleStudioPhoto('Red Lipstick', 'Beauty and Personal Care'))
       .toBe('https://cdn.dummyjson.com/product-images/beauty/red-lipstick/1.webp');
+  });
+
+  it('chooses a product-specific illustration when a matching photo is not available', () => {
+    expect(resolveProductIllustration('Wireless Keyboard', 'Electronics'))
+      .toEqual({ icon: 'keyboard', theme: 'tech' });
+    expect(resolveProductIllustration('Desktop Calculator', 'Office Supplies'))
+      .toEqual({ icon: 'calculator', theme: 'office' });
+    expect(resolveProductIllustration('USB Microphone', 'Audio & Accessories'))
+      .toEqual({ icon: 'mic', theme: 'tech' });
   });
 });

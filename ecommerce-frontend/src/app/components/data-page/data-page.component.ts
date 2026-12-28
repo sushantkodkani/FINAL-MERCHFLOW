@@ -6,7 +6,7 @@ import { catchError, forkJoin, Observable, of, switchMap } from 'rxjs';
 import { Category } from '../../models/category.model';
 import { Customer } from '../../models/customer.model';
 import { Product } from '../../models/product.model';
-import { SalesOrder, OrderStatus } from '../../models/order.model';
+import { OrderItem, SalesOrder, OrderStatus } from '../../models/order.model';
 import { CategoryService } from '../../services/category.service';
 import { CustomerService } from '../../services/customer.service';
 import { OrderSearchFilters, OrderService } from '../../services/order.service';
@@ -74,6 +74,8 @@ export class DataPageComponent implements OnInit {
   filterMode = '';
   statusFilter = '';
   focusedCategoryId: number | null = null;
+  categorySort: 'nameAsc' | 'nameDesc' | 'productsHigh' | 'productsLow' = 'nameAsc';
+  categoryFiltersExpanded = false;
   selectedCustomerId: number | null = null;
   readonly selectedCustomerIds = new Set<number>();
   customerSort: 'customerCode' | 'fullName' = 'customerCode';
@@ -81,12 +83,15 @@ export class DataPageComponent implements OnInit {
   customerCodeDuplicate = false;
   orderSearchField: 'orderNumber' | 'customerCode' | 'customerName' = 'orderNumber';
   orderSearchText = '';
+  orderSort: 'newest' | 'oldest' | 'totalHigh' | 'totalLow' = 'newest';
+  ordersFiltersExpanded = false;
   orderFromDate = '';
   orderTillDate = '';
   readonly selectedOrderCustomerIds = new Set<number>();
   readonly selectedOrderStatuses = new Set<OrderStatus>();
   readonly selectedOrderIds = new Set<number>();
   totalOrdersCount = 0;
+  allOrderRecords: AdminRecord[] = [];
   pendingOrderStatus: OrderStatus | null = null;
   pendingOrder: AdminRecord | null = null;
   orderStatusSaving = false;
@@ -269,7 +274,10 @@ export class DataPageComponent implements OnInit {
         this.categoryProducts = result.products;
         this.customerRecords = result.customers;
         this.customerOrders = result.customerOrders;
-        if (this.kind === 'orders') this.totalOrdersCount = result.allOrders.length;
+        if (this.kind === 'orders') {
+          this.allOrderRecords = result.allOrders.map((row) => this.normalize(row));
+          this.totalOrdersCount = this.allOrderRecords.length;
+        }
         this.rows = result.rows.map((row) => this.normalize(row));
         this.applySearch();
         if (this.kind === 'customers' && !this.rows.some((row) => Number(row['customerId']) === this.selectedCustomerId)) {
@@ -447,6 +455,46 @@ export class DataPageComponent implements OnInit {
     return this.categoryProducts.filter((product) => Number(product.categoryId) === categoryId);
   }
 
+  get sortedCategoryRows(): AdminRecord[] {
+    return [...this.filteredRows].sort((left, right) => {
+      if (this.categorySort === 'productsHigh' || this.categorySort === 'productsLow') {
+        const difference = this.categoryProductCount(this.categoryId(left)) - this.categoryProductCount(this.categoryId(right));
+        return this.categorySort === 'productsHigh' ? -difference : difference;
+      }
+
+      const difference = String(left['categoryName'] ?? '').localeCompare(String(right['categoryName'] ?? ''));
+      return this.categorySort === 'nameAsc' ? difference : -difference;
+    });
+  }
+
+  categoryStatusCount(active: boolean): number {
+    return this.rows.filter((row) => row['active'] === active).length;
+  }
+
+  categoryPreviewProduct(categoryId: number): Product | null {
+    return this.productsForCategory(categoryId)[0] ?? null;
+  }
+
+  exportCategories(): void {
+    const columns = ['Category ID', 'Category Name', 'Description', 'Product Count', 'Status'];
+    const values = this.sortedCategoryRows.map((row) => [
+      this.categoryId(row),
+      row['categoryName'],
+      row['description'],
+      this.categoryProductCount(this.categoryId(row)),
+      row['active'] === true ? 'Active' : 'Inactive',
+    ]);
+    const csv = [columns, ...values]
+      .map((record) => record.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'categories.csv';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   openCategoryActivation(row: AdminRecord): void {
     this.selected = row;
     this.modalMode = row['active'] === true ? 'deactivate' : 'activate';
@@ -564,6 +612,28 @@ export class DataPageComponent implements OnInit {
     if (checked) this.selectedOrderStatuses.add(status);
     else this.selectedOrderStatuses.delete(status);
     this.applyOrderFilters();
+  }
+
+  selectOrderStatusTab(status: OrderStatus | null): void {
+    this.selectedOrderStatuses.clear();
+    if (status) this.selectedOrderStatuses.add(status);
+    this.applyOrderFilters();
+  }
+
+  orderStatusCount(status: OrderStatus): number {
+    return this.allOrderRecords.filter((row) => row['orderStatus'] === status).length;
+  }
+
+  get sortedOrderRows(): AdminRecord[] {
+    return [...this.filteredRows].sort((left, right) => {
+      if (this.orderSort === 'totalHigh' || this.orderSort === 'totalLow') {
+        const difference = this.orderMoney(left, 'grandTotal') - this.orderMoney(right, 'grandTotal');
+        return this.orderSort === 'totalHigh' ? -difference : difference;
+      }
+
+      const difference = Date.parse(this.orderDate(right)) - Date.parse(this.orderDate(left));
+      return this.orderSort === 'newest' ? difference : -difference;
+    });
   }
 
   setAllOrderStatusSelections(checked: boolean): void {
@@ -701,6 +771,11 @@ export class DataPageComponent implements OnInit {
     const items = row['items'];
     if (Array.isArray(items)) return items.length;
     return Number(row['itemCount'] ?? row['itemsCount'] ?? 0);
+  }
+
+  orderLineItems(row: AdminRecord): OrderItem[] {
+    const items = row['items'];
+    return Array.isArray(items) ? items as OrderItem[] : [];
   }
 
   orderMoney(row: AdminRecord, key: 'subtotal' | 'taxAmount' | 'grandTotal'): number {
