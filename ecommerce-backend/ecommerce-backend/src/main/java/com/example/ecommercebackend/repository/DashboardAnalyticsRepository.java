@@ -139,8 +139,8 @@ public interface DashboardAnalyticsRepository extends Repository<SalesOrder, Lon
 			SELECT
 				COUNT(*) AS activeProductCount,
 				COUNT(CASE WHEN p.stock_quantity = 0 THEN 1 END) AS outOfStockCount,
-				COUNT(CASE WHEN p.stock_quantity > 0 AND p.stock_quantity <= 5 THEN 1 END) AS lowStockCount,
-				COUNT(CASE WHEN p.stock_quantity > 5 THEN 1 END) AS healthyStockCount,
+				COUNT(CASE WHEN p.stock_quantity > 0 AND p.stock_quantity <= 20 THEN 1 END) AS lowStockCount,
+				COUNT(CASE WHEN p.stock_quantity > 20 THEN 1 END) AS healthyStockCount,
 				COALESCE(SUM(p.stock_quantity * p.unit_price), 0) AS inventoryValue
 			FROM products p
 			WHERE p.active = true

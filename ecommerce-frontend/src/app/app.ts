@@ -33,6 +33,7 @@ export class App {
   searchTerm = '';
   searchOpen = false;
   searchResults: GlobalSearchResult[] = [];
+  notificationOpen = false;
 
   constructor(
     private readonly router: Router,
@@ -73,7 +74,35 @@ export class App {
   }
 
   get lowStockCount(): number {
-    return this.products.filter((product) => product.active && product.stockQuantity <= 5).length;
+    return this.products.filter((product) => product.active && product.stockQuantity <= 20).length;
+  }
+
+  get stockAlerts(): Product[] {
+    return this.products
+      .filter((product) => product.active && product.stockQuantity <= 20)
+      .sort((left, right) => left.stockQuantity - right.stockQuantity || left.productName.localeCompare(right.productName));
+  }
+
+  get actionRequiredOrders(): SalesOrder[] {
+    return this.orders
+      .filter((order) => order.orderStatus === 'PENDING' || order.orderStatus === 'CONFIRMED')
+      .sort((left, right) => new Date(right.orderDate).getTime() - new Date(left.orderDate).getTime());
+  }
+
+  get notificationCount(): number {
+    return this.stockAlerts.length + this.actionRequiredOrders.length;
+  }
+
+  stockAlertLabel(product: Product): string {
+    return product.stockQuantity === 0
+      ? 'Out of stock'
+      : `Low stock · ${product.stockQuantity} left`;
+  }
+
+  orderActionLabel(order: SalesOrder): string {
+    return order.orderStatus === 'PENDING'
+      ? 'Pending order · confirmation or cancellation required'
+      : 'Confirmed order · fulfilment or cancellation required';
   }
 
   count(status: OrderStatus): number {

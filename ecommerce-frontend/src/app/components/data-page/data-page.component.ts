@@ -11,7 +11,7 @@ import { CategoryService } from '../../services/category.service';
 import { CustomerService } from '../../services/customer.service';
 import { OrderSearchFilters, OrderService } from '../../services/order.service';
 import { ProductService } from '../../services/product.service';
-import { resolveSampleStudioPhoto } from '../../utils/product-image-resolver';
+import { resolveSampleStudioPhoto, resolveUnsplashProductImage } from '../../utils/product-image-resolver';
 
 interface AdminRecord {
   [key: string]: unknown;
@@ -19,6 +19,13 @@ interface AdminRecord {
 
 type EntityKind = 'categories' | 'products' | 'customers' | 'orders';
 type FieldKind = 'text' | 'email' | 'number' | 'textarea' | 'checkbox' | 'status' | 'category' | 'image';
+type CustomerSort =
+  | 'customerCodeAsc' | 'customerCodeDesc'
+  | 'fullNameAsc' | 'fullNameDesc'
+  | 'customerIdAsc'
+  | 'emailAsc' | 'emailDesc'
+  | 'phoneAsc' | 'phoneDesc'
+  | 'ordersHigh' | 'ordersLow';
 
 interface FormField {
   key: string;
@@ -78,7 +85,7 @@ export class DataPageComponent implements OnInit {
   categoryFiltersExpanded = false;
   selectedCustomerId: number | null = null;
   readonly selectedCustomerIds = new Set<number>();
-  customerSort: 'customerCode' | 'fullName' = 'customerCode';
+  customerSort: CustomerSort = 'customerCodeAsc';
   copyShippingFromBilling = false;
   customerCodeDuplicate = false;
   orderSearchField: 'orderNumber' | 'customerCode' | 'customerName' = 'orderNumber';
@@ -100,16 +107,8 @@ export class DataPageComponent implements OnInit {
   readonly selectedCategoryIds = new Set<number>();
   readonly favoriteProductIds = new Set<number>();
   readonly selectedProductIds = new Set<number>();
-  readonly productColors = [
-    { name: 'Black', value: '#1f2937' },
-    { name: 'Red', value: '#9b1c1c' },
-    { name: 'Green', value: '#3f6b4f' },
-    { name: 'Beige', value: '#d8c3a5' },
-    { name: 'White', value: '#ffffff' },
-  ];
   minPrice: number | null = null;
   maxPrice: number | null = null;
-  colorFilter = '';
   imageFile: File | null = null;
   previewImageUrl = '';
   private previewObjectUrl = '';
@@ -195,9 +194,24 @@ export class DataPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
+      if (params.has('color')) {
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { color: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      }
       this.filterMode = params.get('filter') ?? '';
       this.statusFilter = params.get('status') ?? '';
       this.search = params.get('search') ?? '';
+      const requestedCustomerSort = params.get('sort') ?? '';
+      this.customerSort = this.isCustomerSort(requestedCustomerSort) ? requestedCustomerSort : 'customerCodeAsc';
+      const requestedCategoryId = Number(params.get('categoryId'));
+      if (Number.isInteger(requestedCategoryId) && requestedCategoryId > 0) {
+        this.selectedCategoryIds.clear();
+        this.selectedCategoryIds.add(requestedCategoryId);
+      }
       const requestedStatuses = params.getAll('statuses');
       const statusValues = requestedStatuses.length ? requestedStatuses : (params.get('status') ?? '').split(',');
       this.selectedOrderStatuses.clear();
@@ -318,7 +332,7 @@ export class DataPageComponent implements OnInit {
     const filtered = this.rows.filter((row) => {
       if (this.kind !== 'orders' && this.statusFilter && String(row['orderStatus'] ?? '') !== this.statusFilter) return false;
       if (this.kind === 'customers' && this.filterMode === 'with-orders' && !this.customerOrderCount(Number(row['customerId']))) return false;
-      if (this.filterMode === 'low-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? Infinity) > 5)) return false;
+      if (this.filterMode === 'low-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? Infinity) > 20)) return false;
       if (this.filterMode === 'out-of-stock' && (row['active'] !== true || Number(row['stockQuantity'] ?? 0) > 0)) return false;
       if (this.filterMode === 'active' && row['active'] !== true) return false;
       if (this.filterMode === 'inactive' && row['active'] === true) return false;
@@ -326,11 +340,10 @@ export class DataPageComponent implements OnInit {
       const price = Number(row['unitPrice'] ?? 0);
       if (this.minPrice !== null && price < this.minPrice) return false;
       if (this.maxPrice !== null && price > this.maxPrice) return false;
-      if (this.colorFilter && !this.productMatchesColor(row, this.colorFilter)) return false;
       return !query || this.config.searchKeys.some((key) => String(row[key] ?? '').toLowerCase().includes(query));
     });
     this.filteredRows = this.kind === 'customers'
-      ? filtered.sort((left, right) => String(left[this.customerSort] ?? '').localeCompare(String(right[this.customerSort] ?? '')))
+      ? filtered.sort((left, right) => this.compareCustomers(left, right))
       : filtered;
   }
 
@@ -383,6 +396,44 @@ export class DataPageComponent implements OnInit {
     return this.customerOrders.filter((order) => order.customerId === customerId).length;
   }
 
+  private compareCustomers(left: AdminRecord, right: AdminRecord): number {
+    const text = (key: string, descending: boolean): number => {
+      const result = String(left[key] ?? '').localeCompare(String(right[key] ?? ''), undefined, { sensitivity: 'base' });
+      return descending ? -result : result;
+    };
+    const number = (key: string, descending: boolean): number => {
+      const result = Number(left[key] ?? 0) - Number(right[key] ?? 0);
+      return descending ? -result : result;
+    };
+    switch (this.customerSort) {
+      case 'customerCodeAsc': return text('customerCode', false);
+      case 'customerCodeDesc': return text('customerCode', true);
+      case 'fullNameAsc': return text('fullName', false);
+      case 'fullNameDesc': return text('fullName', true);
+      case 'customerIdAsc': return number('customerId', false);
+      case 'emailAsc': return text('email', false);
+      case 'emailDesc': return text('email', true);
+      case 'phoneAsc': return text('phone', false);
+      case 'phoneDesc': return text('phone', true);
+      case 'ordersHigh': return this.customerOrderCount(Number(right['customerId'])) - this.customerOrderCount(Number(left['customerId']));
+      case 'ordersLow': return this.customerOrderCount(Number(left['customerId'])) - this.customerOrderCount(Number(right['customerId']));
+    }
+  }
+
+  private isCustomerSort(value: string): value is CustomerSort {
+    switch (value) {
+      case 'customerCodeAsc': case 'customerCodeDesc':
+      case 'fullNameAsc': case 'fullNameDesc':
+      case 'customerIdAsc':
+      case 'emailAsc': case 'emailDesc':
+      case 'phoneAsc': case 'phoneDesc':
+      case 'ordersHigh': case 'ordersLow':
+        return true;
+      default:
+        return false;
+    }
+  }
+
   customerHasOrders(customerId: number): boolean {
     return this.customerOrderCount(customerId) > 0;
   }
@@ -406,9 +457,15 @@ export class DataPageComponent implements OnInit {
     if (text) void navigator.clipboard?.writeText(text);
   }
 
-  setCustomerSort(value: 'customerCode' | 'fullName'): void {
+  setCustomerSort(value: CustomerSort): void {
     this.customerSort = value;
     this.applySearch();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { sort: value },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   clearCustomerInspector(): void {
@@ -443,6 +500,14 @@ export class DataPageComponent implements OnInit {
     this.focusedCategoryId = Number(row['categoryId']);
   }
 
+  openCategoryProducts(row: AdminRecord): void {
+    const categoryId = this.categoryId(row);
+    this.focusedCategoryId = categoryId;
+    void this.router.navigate(['/products'], {
+      queryParams: { categoryId },
+    });
+  }
+
   categoryProductCount(categoryId: number): number {
     return this.categoryProducts.filter((product) => Number(product.categoryId) === categoryId).length;
   }
@@ -473,6 +538,18 @@ export class DataPageComponent implements OnInit {
 
   categoryPreviewProduct(categoryId: number): Product | null {
     return this.productsForCategory(categoryId)[0] ?? null;
+  }
+
+  categoryCardImage(row: AdminRecord): string | null {
+    if (String(row['categoryName'] ?? '').trim().toLowerCase() === 'kitchenware') {
+      return 'https://images.unsplash.com/photo-1556912172-45b7abe8b7e1?auto=format&fit=crop&w=1200&q=85';
+    }
+    return this.categoryPreviewProduct(this.categoryId(row))?.imageUrl ?? null;
+  }
+
+  categoryCardAlt(row: AdminRecord): string {
+    if (String(row['categoryName'] ?? '').trim().toLowerCase() === 'kitchenware') return 'Kitchen utensils';
+    return this.categoryPreviewProduct(this.categoryId(row))?.productName ?? String(row['categoryName'] ?? 'Category');
   }
 
   exportCategories(): void {
@@ -535,16 +612,10 @@ export class DataPageComponent implements OnInit {
     return this.rows.filter((row) => Number(row['categoryId']) === categoryId).length;
   }
 
-  selectColor(color: string): void {
-    this.colorFilter = this.colorFilter === color ? '' : color;
-    this.applySearch();
-  }
-
   resetCatalogueFilters(): void {
     this.selectedCategoryIds.clear();
     this.minPrice = null;
     this.maxPrice = null;
-    this.colorFilter = '';
     this.filterMode = '';
     this.search = '';
     this.applySearch();
@@ -560,7 +631,6 @@ export class DataPageComponent implements OnInit {
     return this.selectedCategoryIds.size
       + Number(this.minPrice !== null)
       + Number(this.maxPrice !== null)
-      + Number(!!this.colorFilter)
       + Number(!!this.filterMode)
       + Number(!!this.search.trim());
   }
@@ -1042,10 +1112,16 @@ export class DataPageComponent implements OnInit {
       error: (error: unknown) => {
         this.saving = false;
         this.reportRequestError(`Delete ${this.config.singular}`, error);
-        this.deleteError = this.requestErrorMessage(
+        const backendMessage = this.requestErrorMessage(
           error,
           `Could not delete this ${this.config.singular}. It may be referenced by existing records.`,
         );
+        const genericConflict = error instanceof HttpErrorResponse
+          && error.status === 409
+          && backendMessage === 'The operation conflicts with a unique value or related record';
+        this.deleteError = this.kind === 'products' && genericConflict
+          ? 'This product is referenced by an order. Cancel pending orders or complete confirmed orders first, then try deleting it again.'
+          : backendMessage;
         this.changeDetector.markForCheck();
       },
     });
@@ -1141,7 +1217,7 @@ export class DataPageComponent implements OnInit {
   stockStatus(row: AdminRecord): { key: string; label: string } {
     const stock = Number(row['stockQuantity'] ?? 0);
     if (stock <= 0) return { key: 'OUT_OF_STOCK', label: 'Out of Stock' };
-    if (stock <= 5) return { key: 'LOW_STOCK', label: 'Low Stock' };
+    if (stock <= 20) return { key: 'LOW_STOCK', label: 'Low Stock' };
     return { key: 'IN_STOCK', label: 'In Stock' };
   }
 
@@ -1155,7 +1231,12 @@ export class DataPageComponent implements OnInit {
 
   productImageUrl(row: AdminRecord): string | null {
     const value = row['imageUrl'];
-    return typeof value === 'string' && value.trim() ? value : null;
+    const imageUrl = typeof value === 'string' ? value.trim() : '';
+    if (imageUrl.startsWith('https://images.unsplash.com/') || imageUrl.startsWith('/images/')) return imageUrl;
+    return resolveUnsplashProductImage(
+      String(row['productName'] ?? ''),
+      String(row['categoryName'] ?? ''),
+    );
   }
 
   imageFieldValue(key: string): string {
@@ -1243,18 +1324,6 @@ export class DataPageComponent implements OnInit {
       normalized['customerName'] = (normalized['customer'] as Record<string, unknown>)['fullName'];
     }
     return normalized;
-  }
-
-  private productMatchesColor(row: AdminRecord, color: string): boolean {
-    const searchable = `${row['productName'] ?? ''} ${row['description'] ?? ''}`.toLowerCase();
-    const colorTerms: Record<string, string[]> = {
-      black: ['black', 'charcoal', 'onyx'],
-      red: ['red', 'crimson', 'scarlet'],
-      green: ['green', 'olive', 'sage'],
-      beige: ['beige', 'tan', 'cream', 'natural', 'wood'],
-      white: ['white', 'ivory', 'silver', 'clear'],
-    };
-    return (colorTerms[color] ?? []).some((term) => searchable.includes(term));
   }
 
   private openRequestedCreate(): void {

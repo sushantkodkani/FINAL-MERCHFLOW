@@ -68,13 +68,16 @@ export class ProductImageComponent implements OnChanges {
     const isSeedCatalogProduct = /^DEMO-2026-\d{3}$/i.test(this.sku ?? '')
       || /^(ELEC-1001|ELEC-1002|HOME-2001|OFF-3001)$/i.test(this.sku ?? '');
     const isUploadedImage = /^(blob:|data:)/i.test(value ?? '') || /(?:^|\/)uploads?\//i.test(value ?? '');
+    const hasAuthoritativeImage = /^https:\/\/images\.unsplash\.com\//i.test(preferred)
+      || /^\/images\//i.test(preferred)
+      || isUploadedImage;
     const productName = this.productName ?? this.alt;
     this.illustration = resolveProductIllustration(productName, this.categoryName);
     this.illustrationIconSize = Math.max(18, Math.min(72, this.size * .42));
     const matchingImages = resolveProductImageCandidates(this.sku, productName, this.categoryName);
     this.candidates = [...new Set([
       ...(isUploadedImage ? [preferred] : []),
-      ...(isSeedCatalogProduct ? matchingImages : [preferred, ...matchingImages]),
+      ...(isSeedCatalogProduct && !hasAuthoritativeImage ? matchingImages : [preferred, ...matchingImages]),
     ].filter(Boolean))];
     this.source = this.candidates[0] ?? '';
     this.failed = !this.source;

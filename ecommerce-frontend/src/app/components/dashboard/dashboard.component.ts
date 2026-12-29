@@ -215,7 +215,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   get lowStockProducts(): Product[] {
-    return this.products.filter((product) => product.active && product.stockQuantity <= 5);
+    return this.products.filter((product) => product.active && product.stockQuantity <= 20);
   }
 
   get pendingOrders(): SalesOrder[] {
@@ -349,7 +349,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   stockClass(product: DashboardTopProduct | Product): string {
-    return product.stockQuantity <= 0 ? 'stock-empty' : product.stockQuantity <= 5 ? 'stock-low' : 'stock-ok';
+    return product.stockQuantity <= 0 ? 'stock-empty' : product.stockQuantity <= 20 ? 'stock-low' : 'stock-ok';
   }
 
   get statusChangeDetails(): string {

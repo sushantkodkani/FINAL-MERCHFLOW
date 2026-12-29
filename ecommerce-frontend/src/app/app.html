@@ -40,11 +40,11 @@
     <button class="drawer-section-toggle" type="button" [attr.aria-expanded]="maintenanceOpen" (click)="maintenanceOpen = !maintenanceOpen"><span>STORE MAINTENANCE</span><i class="bi" [ngClass]="maintenanceOpen ? 'bi-chevron-down' : 'bi-chevron-right'"></i></button>
     <nav class="drawer-links maintenance-links" *ngIf="maintenanceOpen">
       <a routerLink="/orders" [queryParams]="{ status: 'CANCELLED' }"><span class="maintenance-marker cancelled-marker"></span><span class="directory-copy"><strong>Cancelled orders</strong><small>Closed order records</small></span><b class="small-count">{{ count('CANCELLED') }}</b></a>
-      <a routerLink="/products" [queryParams]="{ filter: 'low-stock' }"><span class="maintenance-marker stock-marker"></span><span class="directory-copy"><strong>Low / out of stock</strong><small>Five or fewer available</small></span><b class="small-count">{{ lowStockCount }}</b></a>
+      <a routerLink="/products" [queryParams]="{ filter: 'low-stock' }" routerLinkActive="current" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'exact', fragment: 'ignored', matrixParams: 'ignored' }"><span class="maintenance-marker stock-marker"></span><span class="directory-copy"><strong>Low / out of stock</strong><small>Twenty or fewer available</small></span><b class="small-count">{{ lowStockCount }}</b></a>
     </nav>
     <section class="activity-feed">
       <div class="activity-heading"><div><span class="drawer-section-label">RECENT ACTIVITY</span><small>Live order updates</small></div><i class="bi bi-activity"></i></div>
-      <a class="activity-item" *ngFor="let order of recentOrders" [routerLink]="['/orders', order.orderId]">
+      <a class="activity-item" *ngFor="let order of recentOrders" [attr.href]="'/orders/' + order.orderId">
         <span class="activity-dot" [ngClass]="'activity-' + order.orderStatus.toLowerCase()"></span>
         <span><strong>{{ activityLabel(order) }}</strong><small><code>{{ order.orderNumber }}</code> · {{ order.orderDate | date:'MMM d, h:mm a' }}</small></span>
       </a>
@@ -68,9 +68,22 @@
         </div>
       </div>
       <div class="topbar-right">
-        <a *ngIf="pageTitle === 'Products'" class="topbar-action topbar-create-order" routerLink="/orders/new"><i class="bi bi-plus-lg"></i> Create order</a>
-        <a *ngIf="pageTitle === 'Products'" class="topbar-action topbar-add-product" routerLink="/products" [queryParams]="{ create: 1 }"><i class="bi bi-plus-lg"></i> Add product</a>
-        <a class="notification-button" routerLink="/products" [queryParams]="{ filter: 'low-stock' }" aria-label="View low stock alerts"><i class="bi bi-bell"></i><span *ngIf="lowStockCount"></span></a>
+        <div class="notification-panel">
+          <button type="button" class="notification-button" aria-label="Open notifications" [attr.aria-expanded]="notificationOpen" (click)="notificationOpen = !notificationOpen"><i class="bi bi-bell"></i><span *ngIf="notificationCount"></span></button>
+          <section class="notification-dropdown" *ngIf="notificationOpen" aria-label="Notifications">
+            <header><div><strong>Notifications</strong><small>{{ notificationCount }} alerts</small></div><button type="button" aria-label="Close notifications" (click)="notificationOpen = false"><i class="bi bi-x-lg"></i></button></header>
+            <div class="notification-scroll">
+              <a *ngFor="let product of stockAlerts" [routerLink]="['/products']" [queryParams]="{ search: product.productName }" (click)="notificationOpen = false">
+                <i class="bi bi-box-seam"></i><span><strong>{{ product.productName }}</strong><small>{{ stockAlertLabel(product) }}</small></span><i class="bi bi-chevron-right"></i>
+              </a>
+              <a *ngFor="let order of actionRequiredOrders" [routerLink]="['/orders', order.orderId]" (click)="notificationOpen = false">
+                <i class="bi bi-receipt"></i><span><strong>{{ order.orderNumber }}</strong><small>{{ orderActionLabel(order) }}</small></span><i class="bi bi-chevron-right"></i>
+              </a>
+              <p class="notification-empty" *ngIf="!notificationCount">No stock or order actions require attention.</p>
+            </div>
+            <footer><a routerLink="/products" [queryParams]="{ filter: 'low-stock' }" (click)="notificationOpen = false">View low / out of stock</a><a routerLink="/orders" (click)="notificationOpen = false">View all orders</a></footer>
+          </section>
+        </div>
         <a class="top-profile" routerLink="/profile" aria-label="Open Operations account profile"><span class="top-avatar">OP</span><span><strong>Operations</strong><small>Administrator</small></span></a>
       </div>
     </header>

@@ -8,7 +8,7 @@
 <ng-container *ngIf="!loading && order">
   <section class="order-banner">
     <div><span class="order-tag">SALES ORDER</span><h2><code>{{ order.orderNumber }}</code></h2><p>Placed {{ order.orderDate | date:'MMMM d, y · h:mm a' }}</p></div>
-    <div class="banner-status"><app-status-badge [status]="order.orderStatus"></app-status-badge><div class="status-control" *ngIf="availableTransitions().length"><button *ngFor="let status of availableTransitions()" type="button" class="btn" [ngClass]="status === 'CANCELLED' ? 'btn-outline-danger' : 'btn-primary'" [disabled]="saving" (click)="requestStatusChange(status)">{{ status === 'FULFILLED' ? 'Fulfill' : statusLabel(status) }}</button></div></div>
+    <div class="banner-status"><app-status-badge [status]="order.orderStatus"></app-status-badge></div>
   </section>
   <div class="details-layout">
     <section class="details-panel order-items-panel">
